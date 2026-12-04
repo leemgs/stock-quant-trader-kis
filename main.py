@@ -91,15 +91,22 @@ def load_config() -> dict:
             "min_volume_ratio": float(os.getenv('EXTREME_GROWTH_MIN_VOLUME_RATIO', '0.05')),
             "min_stock_price": int(os.getenv('EXTREME_GROWTH_MIN_STOCK_PRICE', '2000')),
             "round_trip_cost": float(os.getenv('EXTREME_GROWTH_ROUND_TRIP_COST', '0.005')),
+            # 단타 원칙: 장 마감 시 손익과 무관하게 전량 청산 (오버나잇 갭 리스크 제거)
+            "force_daily_liquidation": os.getenv('EXTREME_GROWTH_FORCE_DAILY_LIQUIDATION', 'true').lower() == 'true',
         },
-        # 시장 하락장(bear market) 감지 필터 — 시장 전체가 하락 추세일 때 신규 매수를 중단
+        # 시장 국면(상승/중립/하락) 필터 — 한국·미국 시장이 상승세일 때만 신규 매수 허용
         "market_regime": {
             "enable": os.getenv('MARKET_REGIME_FILTER_ENABLE', 'true').lower() == 'true',
-            "indices": csv_to_list(os.getenv('MARKET_REGIME_INDICES', '^KS11,^KQ11')),
+            "indices": csv_to_list(os.getenv('MARKET_REGIME_INDICES', '^KS11,^KQ11,^GSPC,^IXIC')),
             "ma_window": int(os.getenv('MARKET_REGIME_MA_WINDOW', '20')),
             "crash_threshold": float(os.getenv('MARKET_REGIME_CRASH_THRESHOLD', '0.015')),
             "cache_ttl": int(os.getenv('MARKET_REGIME_CACHE_TTL', '300')),
+            # 구버전 호환 키. country_policy가 비어 있을 때만 승계된다.
             "aggregation": os.getenv('MARKET_REGIME_AGGREGATION', 'any'),
+            # 국가 간 종합: any = 한 나라라도 하락이면 매수 차단(자본 보존 우선)
+            "country_policy": os.getenv('MARKET_REGIME_COUNTRY_POLICY', 'any'),
+            # 진입 조건: bull_only = 양국 모두 상승세일 때만 매수
+            "entry_mode": os.getenv('MARKET_REGIME_ENTRY_MODE', 'bull_only'),
         },
     }
 
@@ -162,11 +169,13 @@ def main():
     market_regime = None
     if regime_cfg.get('enable', True):
         market_regime = MarketRegimeFilter(
-            indices=regime_cfg.get('indices') or ['^KS11', '^KQ11'],
+            indices=regime_cfg.get('indices') or ['^KS11', '^KQ11', '^GSPC', '^IXIC'],
             ma_window=int(regime_cfg.get('ma_window', 20)),
             crash_threshold=float(regime_cfg.get('crash_threshold', 0.015)),
             cache_ttl=int(regime_cfg.get('cache_ttl', 300)),
             aggregation=regime_cfg.get('aggregation', 'any'),
+            country_policy=regime_cfg.get('country_policy', 'any'),
+            entry_mode=regime_cfg.get('entry_mode', 'bull_only'),
         )
     bear_market_notified = False
 

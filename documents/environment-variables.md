@@ -24,16 +24,19 @@
 | **`EXTREME_GROWTH_USE_MARGIN`** | 필수 | `true` | 미수/신용 레버리지 사용 여부 | 자본 대비 고수익(미수 베팅)을 노릴 때 사용 |
 | **`EXTREME_GROWTH_SMART_ORDER`** | 필수 | `true` | 스마트 지정가 주문(Maker) 라우팅 적용 여부 | 시장가 슬리피지 방지 및 Maker 수수료 혜택 적용 |
 | **`EXTREME_GROWTH_MICRO_SCALPING`** | 필수 | `3` | 마이크로 틱 스캘핑 호가창 조건 기준 (틱수) | 돌파 매수를 유발할 호가 깊이 기준 |
-| **`EXTREME_GROWTH_LIMIT_UP`** | 필수 | `true` | 상한가 잔량이 두터운 경우 당일 매도 예외(오버나잇) 여부 | `true` 시 상한가 종목은 명일 시초 청산 |
+| **`EXTREME_GROWTH_LIMIT_UP`** | 선택 | `false` | 상한가 잔량이 두터운 경우 당일 매도 예외(오버나잇) 여부 | 단타 전략에서는 `false`. `EXTREME_GROWTH_FORCE_DAILY_LIQUIDATION=true`면 이 값과 무관하게 오버나잇하지 않음 (현재 코드상 미호출) |
 | **`EXTREME_GROWTH_KELLY`** | 필수 | `true` | 켈리 공식을 통한 승률/손익비 기반 동적 비중 조절 여부 | 자금 관리 엔진 활성화 |
 | **`EXTREME_GROWTH_BREAKOUT_THRESHOLD`** | 필수 | `0.015` | 스마트 모멘텀 시가 대비 상승률 임계값 | 예: `0.015` (1.5% 상승 시 돌파 신호 확인 시작) |
 | **`EXTREME_GROWTH_MOMENTUM_TICKS`** | 필수 | `3` | 스마트 모멘텀 연속 상승 틱 수 조건 | 가격 이력이 연속으로 N번 올라야 매수 확정 |
 | **`EXTREME_GROWTH_TRAILING_STOP`** | 필수 | `0.015` | 트레일링 스탑 비율 | 예: `0.015` (보유 후 최고점 대비 1.5% 하락 시 매도 청산) |
-| **`MARKET_REGIME_FILTER_ENABLE`** | 선택 | `true` | 시장 하락장 감지 필터 사용 여부 | `true` 시 시장 대표 지수가 하락 추세일 때 신규 매수 중단 (보유 청산은 정상 동작) |
-| **`MARKET_REGIME_INDICES`** | 선택 | `^KS11,^KQ11` | 하락장 판단용 감시 지수 (yfinance 심볼) | 기본값은 코스피(`^KS11`)·코스닥(`^KQ11`). 쉼표로 구분 |
-| **`MARKET_REGIME_MA_WINDOW`** | 선택 | `20` | 추세 판정용 이동평균 기간(일) | 지수 현재가가 이 이평선 아래면 하락 추세로 간주 |
-| **`MARKET_REGIME_CRASH_THRESHOLD`** | 선택 | `0.015` | 당일 급락 판정 임계값 | `0.015` = 지수가 당일 -1.5% 이하로 급락하면 하락 판정 |
-| **`MARKET_REGIME_CACHE_TTL`** | 선택 | `300` | 하락장 판정 결과 캐시(초) | yfinance 호출 부하 및 rate limit 완화용 |
-| **`MARKET_REGIME_AGGREGATION`** | 선택 | `any` | 다중 지수 종합 방식 | `any`: 하나라도 하락 시 중단 / `all`: 모두 하락 시에만 중단 |
+| **`MARKET_REGIME_FILTER_ENABLE`** | 선택 | `true` | 시장 국면 필터 사용 여부 | `true` 시 한·미 시장이 상승세가 아니면 신규 매수 중단 (보유 청산은 정상 동작) |
+| **`MARKET_REGIME_INDICES`** | 선택 | `^KS11,^KQ11,^GSPC,^IXIC` | 국면 판단용 감시 지수 (야후 심볼) | 한국 코스피·코스닥 + 미국 S&P500·나스닥. 심볼은 국가별로 자동 분류됨 (`^DJI`, `^RUT`도 미국으로 인식) |
+| **`MARKET_REGIME_MA_WINDOW`** | 선택 | `20` | 추세 판정용 이동평균 기간(일) | 지수 현재가가 이 이평선 아래면 BEAR로 간주 |
+| **`MARKET_REGIME_CRASH_THRESHOLD`** | 선택 | `0.015` | 당일 급락 판정 임계값 | `0.015` = 지수가 당일 -1.5% 이하로 급락하면 이평선 위여도 BEAR |
+| **`MARKET_REGIME_CACHE_TTL`** | 선택 | `300` | 국면 판정 결과 캐시(초) | 지수 조회 부하 및 rate limit 완화용 |
+| **`MARKET_REGIME_AGGREGATION`** | 선택 | `any` | (구버전 호환) 다중 지수 종합 방식 | `MARKET_REGIME_COUNTRY_POLICY`가 비어 있을 때만 승계됨 |
+| **`MARKET_REGIME_COUNTRY_POLICY`** | 선택 | `any` | 국가 간 종합 방식 | `any`: 한·미 중 한 나라라도 하락이면 매수 차단(자본 보존 우선) / `all`: 양국 모두 하락일 때만 차단 |
+| **`MARKET_REGIME_ENTRY_MODE`** | 선택 | `bull_only` | 신규 매수 진입 조건 | `bull_only`: 양국 모두 상승세(BULL)일 때만 매수 / `not_bear`: 하락 국면만 아니면 중립장에서도 매수 |
+| **`EXTREME_GROWTH_FORCE_DAILY_LIQUIDATION`** | 선택 | `true` | 장 마감 시 전량 청산(단타 원칙) | `true`면 손익과 무관하게 당일 전량 청산해 오버나잇 갭 리스크 제거. `false`면 수익 포지션만 청산하고 손실 포지션은 익일로 넘김 |
 
 *참고: 전략 설정, 대상 종목, 미국 주식 유니버스 및 투자 금액 등 모든 설정은 `.env` 파일에서 수정합니다.*

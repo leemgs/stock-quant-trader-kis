@@ -517,23 +517,59 @@ def get_broker(app_key, app_secret, account_no, account_suffix, is_virtual):
         print(f"KISBroker init error: {e}")
         return None
 
-# ── 계좌 잔고 조회 (캐시 TTL=30초) ────────────────────────────────────────────
+def _short_balance_error(detail) -> str:
+    """잔고 조회 실패 사유를 화면에 띄울 짧은 문장으로 변환한다.
+
+    원문에는 요청 URL이 포함되어 계좌번호(CANO)가 그대로 노출되므로
+    절대 화면에 그대로 내보내지 않는다. 상세 원문은 서버 로그에만 남긴다.
+    """
+    text = str(detail)
+    if "ConnectTimeout" in text or "timed out" in text or "Max retries" in text:
+        return "KIS 서버에 연결할 수 없습니다 (네트워크 또는 점검)"
+    if "EGW00123" in text or "token" in text.lower() or "인증" in text:
+        return "KIS 인증 실패 (앱키·토큰 확인 필요)"
+    return "KIS 잔고 조회에 실패했습니다"
+
+
+# ── 계좌 잔고 조회 (캐시 TTL=10초) ────────────────────────────────────────────
 @st.cache_data(ttl=10)
 def get_account_balance():
-    """우선 로컬 파일 캐시(data/balance_cache.json)를 읽고, 없거나 오래된 경우 KIS API 직접 조회를 수행한다."""
+    """계좌 잔고를 조회한다. 실패하더라도 항상 dict를 반환한다.
+
+    반환 키
+      cash / total_assets : 금액. 알 수 없으면 None
+      status : 'live'         정상 조회(또는 2분 이내 캐시)
+               'stale'        조회 실패 → 과거 캐시 값으로 대체 표시
+               'error'        조회 실패 + 캐시도 없음
+               'unconfigured' API 키 미설정
+      as_of  : stale일 때 그 값의 기준 시각
+      reason : 사용자에게 보여줄 짧은 실패 사유
+    """
     import json
     cache_file = "data/balance_cache.json"
-    
-    # 1. 로컬 캐시 파일 조회 시도
+
+    # 1. 로컬 캐시 파일 조회 — 신선하면 그대로 쓰고, 오래됐어도 폴백용으로 들고 간다.
+    cached, cached_at = None, None
     if os.path.exists(cache_file):
         try:
             with open(cache_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            updated_at = datetime.strptime(data.get("updated_at"), "%Y-%m-%d %H:%M:%S")
-            if (datetime.now() - updated_at).total_seconds() < 120:
-                return {'cash': data['cash'], 'total_assets': data['total_assets']}
+            cached_at = datetime.strptime(data.get("updated_at"), "%Y-%m-%d %H:%M:%S")
+            cached = {'cash': int(data['cash']), 'total_assets': int(data['total_assets'])}
+            if (datetime.now() - cached_at).total_seconds() < 120:
+                return {**cached, 'status': 'live', 'as_of': None, 'reason': ''}
         except Exception:
-            pass
+            cached, cached_at = None, None
+
+    def _fallback(detail):
+        """API 실패 시: 캐시가 있으면 '오래된 값'으로라도 보여주는 편이 낫다."""
+        reason = _short_balance_error(detail)
+        print(f"Error fetching account balance: {detail}")
+        if cached:
+            return {**cached, 'status': 'stale',
+                    'as_of': cached_at.strftime("%m-%d %H:%M"), 'reason': reason}
+        return {'cash': None, 'total_assets': None, 'status': 'error',
+                'as_of': None, 'reason': reason}
 
     # 2. 캐시가 없거나 오래되었으면 KIS API 직접 호출
     try:
@@ -545,7 +581,8 @@ def get_account_balance():
             os.getenv('KIS_VIRTUAL_TRADING', 'true').lower() == 'true'
         )
         if broker is None:
-            return "설정 필요"
+            return {'cash': None, 'total_assets': None, 'status': 'unconfigured',
+                    'as_of': None, 'reason': 'KIS 앱키·시크릿이 설정되지 않았습니다'}
         res = broker.api.fetch_balance()
         if isinstance(res, dict) and res.get('rt_cd') == '0':
             output2 = res.get('output2', [])
@@ -565,15 +602,13 @@ def get_account_balance():
                 except Exception:
                     pass
                     
-                return {'cash': cash, 'total_assets': total_assets}
-            else:
-                return "오류 (응답 데이터가 비어 있습니다)"
-        else:
-            msg = res.get('msg1', '조회 실패') if isinstance(res, dict) else '응답 오류'
-            return f"오류 ({msg})"
+                return {'cash': cash, 'total_assets': total_assets,
+                        'status': 'live', 'as_of': None, 'reason': ''}
+            return _fallback("응답 데이터가 비어 있습니다")
+        msg = res.get('msg1', '조회 실패') if isinstance(res, dict) else '응답 오류'
+        return _fallback(msg)
     except Exception as e:
-        print(f"Error fetching account balance: {e}")
-        return f"에러 ({str(e)})"
+        return _fallback(e)
 
 # ── 로그 파일 tail (전체 읽기 방지) ────────────────────────────────────────────
 def get_recent_logs(log_path="logs/trading.log", num_lines=30):
@@ -673,18 +708,20 @@ current_total = investment_budget + total_profit
 balance_info = get_account_balance()
 real_total_assets = investment_budget
 real_cash = 0
-account_balance_str = "조회 실패"
+account_balance_str = "조회 불가"
+account_balance_note = ""
 
-if isinstance(balance_info, dict):
+if balance_info.get('cash') is not None:
     real_cash = balance_info['cash']
     real_total_assets = balance_info['total_assets']
     account_balance_str = f"{real_cash:,}원"
-elif isinstance(balance_info, str):
-    account_balance_str = balance_info
-    real_total_assets = current_total
+    if balance_info.get('status') == 'stale':
+        # 값은 보여주되 최신이 아님을 분명히 한다 (오래된 값을 현재값으로 오인 방지)
+        account_balance_note = f"{balance_info['as_of']} 기준 · 최신 조회 실패"
 else:
-    account_balance_str = "조회 실패"
+    # 캐시조차 없을 때만 금액을 비운다. 예외 원문은 계좌번호를 포함하므로 노출하지 않는다.
     real_total_assets = current_total
+    account_balance_note = balance_info.get('reason', '')
 
 if is_virtual:
     system_profit = total_profit
@@ -706,6 +743,10 @@ trading_type_color = "#2e7d32" if is_virtual else "#e53935"
 # 않고, '🎯 수익 도전 현황' 섹션에서 출력한다. (사이드바 스크롤 없이 메뉴 접근성 개선)
 # 증권사 브랜딩/Open API 링크는 사이드바 하단의 심플 웹링크로 대체되었다.
 # 폰트 스케일 통일: 제목 16px · 본문 14px · 보조 12px
+account_balance_note_html = (
+    f'<br><small style="color:#b45309;font-size:11px;line-height:1.3;">⚠️ {account_balance_note}</small>'
+    if account_balance_note else ""
+)
 account_panel_html = f"""
 <div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:1.15rem 1.25rem;margin-bottom:1rem;box-shadow:0 5px 20px rgba(15,23,42,.04);">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;"><b style="font-size:15px;color:#10213a;">Trading Bot Control</b><span style="font-size:11px;background:{status_bg};color:{status_color};padding:5px 9px;border-radius:999px;font-weight:800;">● SYSTEM ONLINE</span></div>
@@ -714,7 +755,7 @@ account_panel_html = f"""
   <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">KIS 계좌</small><br><b>{kis_account_no}-{kis_account_suffix}</b> · <span style="color:{trading_type_color};">{trading_type_str}</span></div>
   <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">운영 원금</small><br><b>{investment_budget:,}원</b></div>
   <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">현재 총자산</small><br><b>{real_total_assets:,}원</b></div>
-  <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">사용 가능 현금</small><br><b>{account_balance_str}</b></div>
+  <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">사용 가능 현금</small><br><b>{account_balance_str}</b>{account_balance_note_html}</div>
   <div style="background:#f8fafc;padding:12px;"><small style="color:#64748b;">누적 실현손익</small><br><b style="color:{'#ef4444' if system_profit < 0 else '#10b981' if system_profit > 0 else '#10213a'};">{system_profit:+,}원</b></div>
 </div>
 </div>

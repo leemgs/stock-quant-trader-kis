@@ -8,6 +8,15 @@ services:
     restart: unless-stopped
     environment:
       - TZ=Asia/Seoul
+    # 호스트 레포 디렉터리가 삭제·재생성되면 bind mount가 사라진 inode를 가리켜
+    # os.getcwd()부터 실패한다. 컨테이너는 계속 Up 상태라 겉으로는 멀쩡해 보이므로
+    # 작업 디렉터리 유효성을 주기적으로 확인해 unhealthy로 드러낸다.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.getcwd(); os.stat('/app/main.py')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   dashboard:
     build: .
@@ -24,3 +33,11 @@ services:
     restart: unless-stopped
     environment:
       - TZ=Asia/Seoul
+    # /_stcore/health는 mount가 깨져도 ok를 반환한다(웹소켓 세션 생성 단계에서만
+    # 터지기 때문). 따라서 HTTP 헬스와 작업 디렉터리 유효성을 함께 검사한다.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request; os.getcwd(); os.stat('/app/src/monitor/dashboard.py'); assert urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=5).read().strip() == b'ok'"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 40s

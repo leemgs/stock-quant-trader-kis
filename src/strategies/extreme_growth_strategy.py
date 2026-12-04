@@ -74,6 +74,10 @@ class ExtremeGrowthStrategy(BaseStrategy):
         # 종목별 포지션 보유 이후 최고가 (트레일링 스탑 기준가)
         self.trailing_high = {}   # code -> float
 
+        # 단타 원칙: 장 마감 시 손익과 무관하게 전량 청산하여 오버나잇 갭 리스크를 제거한다.
+        # false로 두면 수익 포지션만 마감 청산하고 손실 포지션은 익일로 넘기는 구버전 동작.
+        self.force_daily_liquidation = self.config.get('force_daily_liquidation', True)
+
         # ─── 시장 하락장(bear market) 필터 ────────────────────────────────────
         # 코스피/코스닥 등 시장 대표 지수가 하락 추세일 때는 개별 종목 모멘텀 신호가
         # 뜨더라도 신규 매수를 시도하지 않는다. (보유 포지션 청산은 항상 정상 동작)
@@ -81,11 +85,13 @@ class ExtremeGrowthStrategy(BaseStrategy):
         self.market_regime_enable = regime_cfg.get('enable', True)
         if self.market_regime_enable:
             self.market_regime = MarketRegimeFilter(
-                indices=regime_cfg.get('indices') or ['^KS11', '^KQ11'],
+                indices=regime_cfg.get('indices') or ['^KS11', '^KQ11', '^GSPC', '^IXIC'],
                 ma_window=int(regime_cfg.get('ma_window', 20)),
                 crash_threshold=float(regime_cfg.get('crash_threshold', 0.015)),
                 cache_ttl=int(regime_cfg.get('cache_ttl', 300)),
                 aggregation=regime_cfg.get('aggregation', 'any'),
+                country_policy=regime_cfg.get('country_policy', 'any'),
+                entry_mode=regime_cfg.get('entry_mode', 'bull_only'),
             )
         else:
             self.market_regime = None
@@ -235,6 +241,17 @@ class ExtremeGrowthStrategy(BaseStrategy):
                                 self.positions[code]['is_margin'] = False
                 
                 logging.info(f"✅ [잔고 동기화] 계좌 실잔고 동기화 완료 (현재 보유: {len(self.positions)}종목)")
+            else:
+                # rt_cd가 '0'이 아닌 경우(네트워크 타임아웃, 토큰 만료 등) 조용히 넘어가면
+                # 메모리 포지션이 빈 채로 운영되어 실제 보유 종목을 관리하지 못한다.
+                # 로그가 전혀 남지 않아 원인 추적이 불가능했으므로 반드시 사유를 기록한다.
+                if isinstance(res, dict):
+                    detail = res.get('msg1') or f"rt_cd={res.get('rt_cd')}"
+                else:
+                    detail = f"비정상 응답 형식({type(res).__name__})"
+                logging.error(
+                    f"❌ [잔고 동기화] 계좌 잔고 조회 실패로 동기화를 건너뜁니다 "
+                    f"(현재 메모리 포지션 {len(self.positions)}종목 유지): {detail}")
         except Exception as e:
             logging.error(f"❌ [잔고 동기화] 계좌 잔고 동기화 중 오류 발생: {e}")
 
@@ -274,6 +291,9 @@ class ExtremeGrowthStrategy(BaseStrategy):
         """상한가(+29.5% 이상)에 진입하고 상한가 매수잔량이 견고한 경우 오버나잇 (당일 매도 예외)"""
         if not self.config.get('limit_up_overnight', False):
             return False
+        if self.force_daily_liquidation:
+            # 단타 전략에서는 상한가 굳히기라도 오버나잇을 허용하지 않는다.
+            return False
             
         is_near_limit_up = current_price >= limit_up_price * 0.995
         is_strong_bid_wall = orderbook_data['limit_bid_remains'] > orderbook_data['total_volume'] * 0.1
@@ -282,6 +302,29 @@ class ExtremeGrowthStrategy(BaseStrategy):
             logging.info(f"🔒 [점상 오버나잇 모드] {code} 상한가 굳히기 포착. 당일 매도를 취소하고 명일 시초가까지 홀딩합니다.")
             return True
         return False
+
+    def decide_close_liquidation(self, pos, current_price):
+        """장 마감 시 해당 포지션을 청산할지 판단. (청산 여부, 사유) 반환.
+
+        우선순위
+          1) 미수 포지션 — 익일 동결을 피하기 위해 손익과 무관하게 무조건 당일 청산
+          2) 단타 모드(force_daily_liquidation) — 현금 포지션도 손익과 무관하게 전량 청산
+          3) 그 외(구버전 동작) — 왕복 비용 차감 후에도 순수익일 때만 익절 청산하고
+             손실 포지션은 익일로 오버나잇
+        """
+        # 평단가/수량 정보가 없는 비정상 포지션은 안전하게 청산 대상으로 본다.
+        is_margin = pos.get('is_margin', True)  # 기본값 미수(True)로 두어 강제 청산을 유도
+        if is_margin:
+            return True, "장 마감 미수 강제 청산"
+
+        if self.force_daily_liquidation:
+            # 오버나잇 갭하락 리스크를 제거하는 대신 손실을 당일 확정한다.
+            return True, "장 마감 단타 전량 청산"
+
+        if current_price >= pos['buy_price'] * (1 + self.round_trip_cost):
+            return True, "장 마감 현금 익절 청산"
+
+        return False, "현금 포지션 손실 상태이므로 오버나잇 허용"
 
     def monitor_position(self, code):
         """보유 포지션 실시간 익절/트레일링스탑 감시 (실시간 현재가 조회)
@@ -521,19 +564,13 @@ class ExtremeGrowthStrategy(BaseStrategy):
                             current_price = int(cp) if cp and cp > 0 else pos['buy_price']
                             profit = (current_price - pos['buy_price']) * pos['qty']
                             
-                            if is_margin:
-                                # 미수 포지션: 무조건 당일 청산
-                                logging.warning(f"⚠️ [{code}] 미수 포지션 장 마감 강제 청산 진행 (현재가: {current_price:,}원, 손익: {profit:+,}원)")
-                                self.sell_position(code, current_price=current_price, profit=profit, reason="장 마감 미수 강제 청산")
-                            else:
-                                # 현금 포지션: 비용 차감 후에도 순수익일 때만 익절 청산, 그 외에는 다음 날로 오버나잇
-                                if current_price >= pos['buy_price'] * (1 + self.round_trip_cost):
-                                    logging.info(f"✅ [{code}] 현금 포지션 수익 상태로 장 마감 익절 청산 진행 (현재가: {current_price:,}원, 평단가: {pos['buy_price']:,}원)")
-                                    self.sell_position(code, current_price=current_price, profit=profit, reason="장 마감 현금 익절 청산")
-                                else:
-                                    if not pos.get('overnight_logged', False):
-                                        logging.info(f"💤 [{code}] 현금 포지션 손실 상태이므로 오버나잇 허용 및 강제 청산 스킵 (현재가: {current_price:,}원 < 평단가: {pos['buy_price']:,}원)")
-                                        pos['overnight_logged'] = True
+                            should_sell, reason = self.decide_close_liquidation(pos, current_price)
+                            if should_sell:
+                                logging.warning(f"⚠️ [{code}] 장 마감 청산 진행 ({reason}): 현재가 {current_price:,}원, 평단가 {pos['buy_price']:,}원, 손익 {profit:+,}원")
+                                self.sell_position(code, current_price=current_price, profit=profit, reason=reason)
+                            elif not pos.get('overnight_logged', False):
+                                logging.info(f"💤 [{code}] {reason} — 강제 청산 스킵 (현재가: {current_price:,}원 < 평단가: {pos['buy_price']:,}원)")
+                                pos['overnight_logged'] = True
                         except Exception as e:
                             logging.error(f"{code} 장 마감 청산 처리 실패: {e}")
             else:

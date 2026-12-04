@@ -46,18 +46,42 @@ st.markdown(
             background: var(--navy); border-right: 1px solid rgba(255,255,255,.08);
         }
         [data-testid="stSidebarUserContent"] {
-            padding-top: .8rem !important;
+            padding-top: .5rem !important; padding-bottom: .3rem !important;
             padding-left: .65rem; padding-right: .65rem;
         }
+        /* 본문용 .block-container 규칙(padding-bottom:3rem)이 사이드바 내부
+           block-container에도 적용되어 메뉴 아래 48px가 비워진다. 사이드바에서는 덜어낸다. */
+        section[data-testid="stSidebar"] .block-container {
+            padding-top: .2rem !important; padding-bottom: .3rem !important;
+        }
         section[data-testid="stSidebar"] * { color: #dbeafe; }
-        section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] hr { border-color: rgba(255,255,255,.1); }
-        section[data-testid="stSidebar"] div[role="radiogroup"] { gap: .18rem; }
+        /* 사이드바 메뉴는 스크롤 없이 한 화면에 모두 보여야 한다. Streamlit 기본
+           요소 간격(1rem)과 넉넉한 메뉴 패딩이 세로 공간을 크게 잡아먹으므로,
+           사이드바 안에서만 간격 체계를 촘촘하게 재정의한다. */
+        section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .25rem; }
+        section[data-testid="stSidebar"] [data-testid="stElementContainer"] { margin-bottom: 0; }
+        section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] hr {
+            border-color: rgba(255,255,255,.1); margin: .35rem 0 .45rem;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] { gap: .12rem; }
         section[data-testid="stSidebar"] label[data-baseweb="radio"] {
-            padding: .5rem .55rem; border-radius: 10px; transition: .18s ease;
-            border: 1px solid transparent;
+            padding: .24rem .5rem; border-radius: 9px; transition: .18s ease;
+            border: 1px solid transparent; min-height: 0;
+        }
+        section[data-testid="stSidebar"] label[data-baseweb="radio"] > div:first-child {
+            /* 라디오 동그라미가 차지하는 폭/여백 축소 */
+            margin-right: .3rem;
         }
         section[data-testid="stSidebar"] label[data-baseweb="radio"] p {
-            font-size: .76rem; line-height: 1.25;
+            font-size: .74rem; line-height: 1.2; margin: 0;
+        }
+        /* 슬라이더: 눈금(5 / 600) 라벨은 아래 캡션이 범위를 이미 알려주므로 제거 */
+        section[data-testid="stSidebar"] [data-testid="stTickBar"] { display: none; }
+        section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {
+            font-size: .72rem; margin-bottom: .1rem;
+        }
+        section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+            font-size: .63rem; line-height: 1.3; margin: 0;
         }
         section[data-testid="stSidebar"] label[data-baseweb="radio"]:hover {
             background: rgba(59,130,246,.13); border-color: rgba(96,165,250,.22); transform: translateX(2px);
@@ -66,11 +90,32 @@ st.markdown(
             background: linear-gradient(135deg, rgba(37,99,235,.9), rgba(6,182,212,.72));
             box-shadow: 0 8px 22px rgba(2,132,199,.22);
         }
-        section[data-testid="stSidebar"] [data-testid="stSlider"] { padding: .25rem .2rem; }
-        .brand-block { padding: .2rem .25rem .7rem; }
-        .brand-mark { display:flex; align-items:center; gap:.55rem; font-size:1.02rem; font-weight:800; color:#fff; }
-        .brand-icon { width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#06b6d4);box-shadow:0 8px 22px rgba(6,182,212,.28); }
-        .brand-caption { color:#7dd3fc !important; font-size:.58rem; font-weight:600; letter-spacing:.1em; margin:.3rem 0 0 2.55rem; }
+        /* 눈금 라벨을 숨긴 만큼 슬라이더 썸(thumb)이 아래 캡션과 붙으므로
+           하단 여백으로 간격을 되돌려 준다. */
+        section[data-testid="stSidebar"] [data-testid="stSlider"] { padding: .1rem .2rem .85rem; }
+        /* Streamlit은 마크다운/캡션 컨테이너에 margin-bottom:-16px를 걸어 기본 p 여백
+           (1rem)을 상쇄한다. 위에서 p 여백을 줄였기 때문에 이 음수 여백만 남아
+           컨테이너 높이가 붕괴하고 다음 요소와 겹친다. 사이드바에서는 중화하고
+           요소 간격은 stVerticalBlock의 gap으로만 제어한다. */
+        section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+        section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+            margin-bottom: 0 !important;
+        }
+        .brand-block { padding: 0 .25rem .4rem; }
+        .brand-mark { display:flex; align-items:center; gap:.45rem; font-size:.95rem; font-weight:800; color:#fff; }
+        .brand-icon { width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#06b6d4);box-shadow:0 6px 16px rgba(6,182,212,.28); }
+        .brand-caption { color:#7dd3fc !important; font-size:.55rem; font-weight:600; letter-spacing:.1em; margin:.18rem 0 0 2.15rem; }
+        /* 사이드바 섹션 라벨 (WORKSPACE / LIVE CONTROL) */
+        .sb-label { font-size:10px;font-weight:800;letter-spacing:.12em;color:#64748b;margin:0 0 3px 6px; }
+        /* 사이드바 하단 링크 버튼. 색상은 반드시 스타일시트에서 지정해야 한다 —
+           인라인 color는 사이드바 전역 규칙(section[...] * { color:#dbeafe })에 밀리고,
+           인라인 !important는 Streamlit 마크다운 살균기가 제거해 버린다. */
+        section[data-testid="stSidebar"] .sb-link {
+            padding:6px 9px;border-radius:8px;text-align:center;font-weight:700;
+            font-size:11.5px;margin-top:4px;
+        }
+        section[data-testid="stSidebar"] .sb-link-light { color:#334155 !important; }
+        section[data-testid="stSidebar"] .sb-link-dark { color:#ffffff !important; }
         .hero-panel { position:relative; overflow:hidden; padding:1.55rem 1.7rem; border-radius:22px; color:#fff; background:linear-gradient(120deg,#081426 0%,#102d55 58%,#075985 100%); box-shadow:0 18px 45px rgba(15,23,42,.15); margin-bottom:1rem; }
         .hero-panel:after { content:"";position:absolute;width:260px;height:260px;right:-70px;top:-120px;border:48px solid rgba(34,211,238,.12);border-radius:50%; }
         .hero-eyebrow { color:#67e8f9;font-size:.72rem;letter-spacing:.14em;font-weight:800;margin-bottom:.45rem; }
@@ -697,19 +742,19 @@ st.sidebar.markdown(
       <div class="brand-caption">AI TRADING SYSTEM</div>
     </div>
     <a href="/" target="_self" style="text-decoration:none;">
-      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);padding:9px 11px;border-radius:11px;font-weight:700;font-size:13px;margin-bottom:14px;">⌂ &nbsp;대시보드 홈</div>
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);padding:6px 10px;border-radius:9px;font-weight:700;font-size:12px;margin-bottom:7px;">⌂ &nbsp;대시보드 홈</div>
     </a>
     """,
     unsafe_allow_html=True
 )
 
-st.sidebar.markdown("<p style='font-size:11px;font-weight:800;letter-spacing:.12em;color:#64748b;margin:0 0 6px 8px;'>WORKSPACE</p>", unsafe_allow_html=True)
+st.sidebar.markdown("<p class='sb-label'>WORKSPACE</p>", unsafe_allow_html=True)
 selected_menu = st.sidebar.radio(
     "메뉴 선택", MENU_ITEMS, key="nav_view", label_visibility="collapsed"
 )
 # 현재 선택을 쿼리 파라미터에 반영 (다음 자동 새로고침 시 복원용)
 _set_query_param("view", str(MENU_ITEMS.index(selected_menu)))
-st.sidebar.markdown("<hr><p style='font-size:11px;font-weight:800;letter-spacing:.12em;color:#64748b;margin:0 0 6px 8px;'>LIVE CONTROL</p>", unsafe_allow_html=True)
+st.sidebar.markdown("<hr><p class='sb-label'>LIVE CONTROL</p>", unsafe_allow_html=True)
 
 # 새로고침 간격 슬라이더 (사이드바에 상시 배치). 값은 쿼리 파라미터(refresh)로
 # 영속화하여 자동 새로고침의 전체 리로드 후에도 유지되도록 한다.
@@ -728,12 +773,12 @@ st.sidebar.caption(f"현재: {refresh_rate}초 ({refresh_rate/60:.1f}분) · 범
 st.sidebar.markdown(
     """
     <a href="https://leemgs.github.io/stock-quant-trader-kis/" target="_blank" style="text-decoration:none;">
-        <div style='background-color:#f8f9fa;color:#333;padding:10px;border-radius:6px;text-align:center;border:1px solid #ddd;font-weight:bold;font-size:14px;margin-top:8px;'>
+        <div class="sb-link sb-link-light" style='background-color:#f8f9fa;border:1px solid #ddd;'>
             🏠 프로젝트 공식 홈페이지
         </div>
     </a>
     <a href="https://apiportal.koreainvestment.com/" target="_blank" style="text-decoration:none;">
-        <div style='background-color:#03256C;color:#ffffff;padding:10px;border-radius:6px;text-align:center;border:1px solid #03256C;font-weight:bold;font-size:14px;margin-top:8px;'>
+        <div class="sb-link sb-link-dark" style='background-color:#03256C;border:1px solid #03256C;'>
             🏦 한국투자증권 Open API
         </div>
     </a>

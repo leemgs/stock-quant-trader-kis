@@ -74,6 +74,10 @@ class ExtremeGrowthStrategy(BaseStrategy):
         # 종목별 포지션 보유 이후 최고가 (트레일링 스탑 기준가)
         self.trailing_high = {}   # code -> float
 
+        # 최대 동시 보유 종목 수. extreme_growth 하위가 아닌 trading 레벨 설정이므로
+        # self.config(= trading.extreme_growth)가 아니라 전체 config에서 읽어야 한다.
+        self.max_stocks = int(config.get('trading', {}).get('max_stocks', 1))
+
         # 단타 원칙: 장 마감 시 손익과 무관하게 전량 청산하여 오버나잇 갭 리스크를 제거한다.
         # false로 두면 수익 포지션만 마감 청산하고 손실 포지션은 익일로 넘기는 구버전 동작.
         self.force_daily_liquidation = self.config.get('force_daily_liquidation', True)
@@ -302,6 +306,60 @@ class ExtremeGrowthStrategy(BaseStrategy):
             logging.info(f"🔒 [점상 오버나잇 모드] {code} 상한가 굳히기 포착. 당일 매도를 취소하고 명일 시초가까지 홀딩합니다.")
             return True
         return False
+
+    def calculate_target_qty(self, current_price, real_cash, open_positions_cost):
+        """매수 목표 수량을 산출한다. (목표 수량, 산출 예산, 가용 원금) 반환.
+
+        자금 한도는 세 겹으로 적용된다.
+          1) max_trading_limit — 이미 투자된 원금을 뺀 잔여 한도
+          2) 실제 예수금(real_cash) — 한도가 남아도 현금이 없으면 못 산다
+          3) 증거금 안전 마진 — KIS 실전 시장가 주문은 상한가(+30%) 기준으로
+             증거금을 심사하므로 1.35배 여유를 두어 "주문가능금액 초과"를 예방한다
+        """
+        total_assets = real_cash + open_positions_cost
+
+        # 최대 허용 한도에서 이미 투자된 금액을 뺀 가용 한도
+        limit_based_available = (
+            max(0.0, self.max_trading_limit - open_positions_cost)
+            if self.max_trading_limit else real_cash
+        )
+
+        # 실제 가용 원금은 실제 예수금과 한도 중 작은 값
+        available_capital = min(real_cash, limit_based_available)
+
+        # 켈리 공식 및 미수 레버리지 자금 할당 (총 자산을 기준으로 베팅 비율 산출)
+        use_margin = self.config.get('use_margin_leverage', True)
+        budget = self.leverage_manager.get_optimal_budget(
+            current_account_balance=total_assets,
+            use_margin=use_margin,
+        )
+
+        # 실제 가용 원금(레버리지 고려)을 초과할 수 없도록 한도 적용
+        max_allowed_budget = available_capital
+        if use_margin and self.leverage_manager.calculate_kelly_fraction() > 0.3:
+            max_allowed_budget = available_capital * self.leverage_manager.max_margin_rate
+
+        budget = min(budget, max_allowed_budget)
+
+        # 목표 수량 계산
+        target_qty = int(budget / current_price) if current_price > 0 else 0
+
+        # 켈리 베팅 비율이 과도하게 낮아져 발생하는 켈리 마비(Kelly Paralysis) 방지:
+        # 1주를 살 수 있는 자금이 된다면 최소 1주 매수를 보장한다.
+        # 단, available_capital을 넘어서면 안 된다. 이 조건이 없으면 한도를 모두
+        # 소진한 뒤에도 예수금만 보고 1주씩 계속 매수하여 max_trading_limit이
+        # 무력화된다. (실제로 한도 10,000원 상태에서 29,650원 종목을 보유 중이었다)
+        if (target_qty == 0
+                and real_cash >= current_price * 1.35
+                and available_capital >= current_price):
+            target_qty = 1
+
+        # [결함 해결] 증거금 심사를 고려한 엄격한 자금 상한(Cap)
+        max_possible_qty = int(real_cash / (current_price * 1.35)) if current_price > 0 else 0
+        if target_qty > max_possible_qty:
+            target_qty = max_possible_qty
+
+        return target_qty, budget, available_capital
 
     def decide_close_liquidation(self, pos, current_price):
         """장 마감 시 해당 포지션을 청산할지 판단. (청산 여부, 사유) 반환.
@@ -605,6 +663,23 @@ class ExtremeGrowthStrategy(BaseStrategy):
                     logging.info(f"🟢 [시장 회복] 하락장에서 벗어나 신규 매수를 재개합니다. ({bear_reason})")
                     self._bear_market_logged = False
 
+            # ── 최대 동시 보유 종목 수 게이트 ──────────────────────────────────
+            # MAX_STOCKS에 도달하면 신규 매수 스캔 자체를 건너뛴다. 기존에는 이 검사가
+            # 없어 '이미 보유한 종목만 스킵'할 뿐이었고, 동시 보유 종목 수를 제한하는
+            # 장치가 예산 계산밖에 없었다.
+            # (보유 포지션 감시·청산은 위에서 이미 처리되므로 이 continue에 영향받지 않는다)
+            if len(self.positions) >= self.max_stocks:
+                now_t = time.time()
+                if now_t - getattr(self, '_max_stocks_log_time', 0) > 300:
+                    held = ", ".join(sorted(self.positions)) or "없음"
+                    logging.info(
+                        f"📦 [보유 한도] 최대 동시 보유 종목 수({self.max_stocks}종목)에 도달하여 "
+                        f"신규 매수를 중단합니다. (현재 보유: {held})")
+                    self._max_stocks_log_time = now_t
+                gc.collect()
+                time.sleep(2.0)
+                continue
+
             # ── 진입 스킵 사유 집계 (왜 매수 시도가 0건인지 진단용) ───────────────
             skip_counts = {}
             order_attempts = 0
@@ -757,45 +832,12 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 if news_target == code or is_breakout:
                     # 실제 계좌 예수금 및 총 자산 산출
                     real_cash = self.get_real_cash_balance()
-                    
+
                     # 실제 메모리에 등록된 포지션들의 매수 원금 계산 (동기화된 상태가 가장 정확함)
                     open_positions_cost = sum(pos['qty'] * pos['buy_price'] for pos in self.positions.values())
-                    
-                    total_assets = real_cash + open_positions_cost
-                    
-                    # 최대 허용 한도에서 이미 투자된 금액을 뺀 가용 한도
-                    limit_based_available = max(0.0, self.max_trading_limit - open_positions_cost) if self.max_trading_limit else real_cash
-                    
-                    # 실제 가용 원금은 실제 예수금과 한도 중 작은 값
-                    available_capital = min(real_cash, limit_based_available)
 
-                    # 켈리 공식 및 미수 레버리지 자금 할당 (총 자산을 기준으로 베팅 비율 산출)
-                    budget = self.leverage_manager.get_optimal_budget(
-                        current_account_balance=total_assets, 
-                        use_margin=self.config.get('use_margin_leverage', True)
-                    )
-                    
-                    # 실제 가용 원금(레버리지 고려)을 초과할 수 없도록 한도 적용
-                    max_allowed_budget = available_capital
-                    if self.config.get('use_margin_leverage', True) and self.leverage_manager.calculate_kelly_fraction() > 0.3:
-                        max_allowed_budget = available_capital * self.leverage_manager.max_margin_rate
-                        
-                    budget = min(budget, max_allowed_budget)
-                    
-                    # 목표 수량 계산
-                    target_qty = int(budget / current_price)
-                    
-                    # 켈리 베팅 비율이 과도하게 낮아져 발생하는 켈리 마비(Kelly Paralysis) 방지:
-                    # 가용 예수금이 충분하여 1주를 살 수 있는 자금이 된다면 최소 1주 매수 보장
-                    if target_qty == 0 and real_cash >= current_price * 1.35:
-                        target_qty = 1
-                    
-                    # [결함 해결] KIS 실전 시장가 주문 시 증권사에서 상한가(+30%) 기준으로 증거금을 심사하므로,
-                    # 가용 예수금 대비 상한가 기준 수량으로 안전 마진(1.35배)을 적용하여 엄격한 자금 상한(Cap)을 설정합니다.
-                    # 이를 통해 KIS API "주문가능금액을 초과 했습니다" 에러를 예방합니다.
-                    max_possible_qty = int(real_cash / (current_price * 1.35))
-                    if target_qty > max_possible_qty:
-                        target_qty = max_possible_qty
+                    target_qty, budget, available_capital = self.calculate_target_qty(
+                        current_price, real_cash, open_positions_cost)
                     
                     if target_qty > 0:
                         order_attempts += 1
@@ -834,7 +876,14 @@ class ExtremeGrowthStrategy(BaseStrategy):
                             self.insufficient_budget_logged = set()
                         if code not in self.insufficient_budget_logged:
                             expected_required_capital = current_price # 최소 1주 매수에 필요한 예상 자금
-                            if open_positions_cost > 0 and available_capital < current_price:
+                            if self.max_trading_limit and self.max_trading_limit < current_price:
+                                # 한도 자체가 1주 값보다 작으면 보유 종목과 무관하게 영구히 매수 불가.
+                                # 설정 실수를 조용히 넘기지 않도록 구체적인 필요 금액을 함께 알린다.
+                                logging.warning(
+                                    f"⚠️ [자금관리] MAX_TRADING_LIMIT({self.max_trading_limit:,}원)이 "
+                                    f"{code} 1주 가격({current_price:,}원)보다 작아 매수가 불가능합니다. "
+                                    f"'.env'의 MAX_TRADING_LIMIT을 최소 {current_price:,}원 이상으로 올리세요.")
+                            elif open_positions_cost > 0 and available_capital < current_price:
                                 logging.info(f"⏸️ [자금관리] {code} 주문 대기: 현재 보유 종목으로 인해 가용 예산이 부족합니다 (현재가: {current_price}원, 가용 예산: {budget:,.0f}원).")
                             else:
                                 logging.warning(f"⚠️ [자금관리] 예산 부족으로 {code} 주문 불가 (현재가: {current_price}원, 가용 예산: {budget:,.0f}원, 예상 필요 자금: {expected_required_capital:,.0f}원). '.env' 파일의 INVESTMENT_BUDGET을 늘려주세요.")

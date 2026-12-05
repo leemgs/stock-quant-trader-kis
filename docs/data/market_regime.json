@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-04T16:28:03Z",
-  "generated_at_kst": "2026-12-05 01:28:03 KST",
+  "generated_at_utc": "2026-12-05T00:16:27Z",
+  "generated_at_kst": "2026-12-05 09:16:27 KST",
   "ma_window": 200,
   "source": "Yahoo Finance (v8 chart API)",
   "indices": [
@@ -8,9 +8,9 @@
       "flag": "🇺🇸",
       "name": "미국 S&P500",
       "symbol": "^GSPC",
-      "price": 7327.01,
-      "ma": 7367.41,
-      "diff_pct": -0.55,
+      "price": 7297.07,
+      "ma": 7367.26,
+      "diff_pct": -0.95,
       "is_bull": false,
       "ok": true,
       "stale": false

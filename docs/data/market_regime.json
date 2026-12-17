@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-17T07:49:28Z",
-  "generated_at_kst": "2026-12-17 16:49:28 KST",
+  "generated_at_utc": "2026-12-17T14:40:35Z",
+  "generated_at_kst": "2026-12-17 23:40:35 KST",
   "ma_window": 200,
   "source": "Yahoo Finance (v8 chart API)",
   "indices": [
@@ -8,9 +8,9 @@
       "flag": "🇺🇸",
       "name": "미국 S&P500",
       "symbol": "^GSPC",
-      "price": 6974.08,
-      "ma": 7375.43,
-      "diff_pct": -5.44,
+      "price": 7087.17,
+      "ma": 7376.51,
+      "diff_pct": -3.92,
       "is_bull": false,
       "ok": true,
       "stale": false
@@ -30,9 +30,9 @@
       "flag": "🇭🇰",
       "name": "홍콩 HSI",
       "symbol": "^HSI",
-      "price": 21879.81,
-      "ma": 24694.72,
-      "diff_pct": -11.4,
+      "price": 21872.67,
+      "ma": 24694.68,
+      "diff_pct": -11.43,
       "is_bull": false,
       "ok": true,
       "stale": false

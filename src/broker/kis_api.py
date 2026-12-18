@@ -1,4 +1,5 @@
 import os
+import json
 import time
 import threading
 import mojito as kis
@@ -280,11 +281,88 @@ def patched_fetch_price(self, symbol: str) -> dict:
     return data
 
 
+def patched_create_order(self, side: str, symbol: str, price: int,
+                         quantity: int, order_type: str) -> dict:
+    """국내주식 현금주문 (hashkey 제거 + throttle + 안전한 토큰 self-healing).
+
+    [결함 해결] KIS가 Hashkey API를 폐지했다. 2026-12-07부터 /uapi/hashkey 는
+      HTTP 500, rt_cd=1, msg_cd=EGW00318
+      "Hashkey는 더이상 사용하지 않습니다. 해당 값 없이 주문 처리가능합니다."
+    를 반환한다. 그런데 mojito의 create_order는 여전히 issue_hashkey()를 호출하고
+    resp.json()["HASH"]로 값을 꺼내므로 KeyError: 'HASH'가 나고 주문이 전송조차
+    되지 않았다. 매수·매도 전 주문이 이 경로를 타기 때문에 체결이 0건이었다.
+    이 패치는 hashkey 발급을 생략하고 hashkey 헤더 없이 주문을 전송한다.
+
+    [재시도 정책] 주문은 금전이 오가는 경로이므로 기본적으로 재시도하지 않는다.
+    네트워크 타임아웃은 '주문이 접수되었는지 알 수 없는' 상태라 재시도하면 이중
+    주문 위험이 있다. 예외적으로 토큰 만료(EGW00123)만 1회 재시도하는데, 이때는
+    KIS가 주문을 처리하기 전에 인증 단계에서 거절한 것이 확실하기 때문이다.
+    """
+    path = "uapi/domestic-stock/v1/trading/order-cash"
+    url = f"{self.base_url}/{path}"
+
+    if self.mock:
+        tr_id = "VTTC0802U" if side == "buy" else "VTTC0801U"
+    else:
+        tr_id = "TTTC0802U" if side == "buy" else "TTTC0801U"
+
+    unpr = "0" if order_type == "01" else str(price)
+    data = {
+        "CANO": self.acc_no_prefix,
+        "ACNT_PRDT_CD": self.acc_no_postfix,
+        "PDNO": symbol,
+        "ORD_DVSN": order_type,
+        "ORD_QTY": str(quantity),
+        "ORD_UNPR": unpr,
+    }
+
+    def do_request():
+        _throttle()
+        headers = {
+            "content-type": "application/json",
+            "authorization": self.access_token,
+            "appKey": self.api_key,
+            "appSecret": self.api_secret,
+            "tr_id": tr_id,
+            "custtype": "P",
+            # hashkey 헤더는 의도적으로 넣지 않는다 (KIS 폐지, EGW00318)
+        }
+        resp = requests.post(url, headers=headers, data=json.dumps(data), timeout=10)
+        return resp.json()
+
+    try:
+        res = do_request()
+    except Exception as e:
+        # 주문 접수 여부를 알 수 없으므로 재시도하지 않고 실패로 보고한다.
+        logging.error(f"❌ [주문 전송 실패] {side} {symbol} {quantity}주 — {e}")
+        return {'rt_cd': '9', 'msg1': f'Order request failed: {str(e)}'}
+
+    if not isinstance(res, dict):
+        return {'rt_cd': '9', 'msg1': f'Unexpected order response type: {type(res).__name__}'}
+
+    # 토큰 만료만 1회 재시도 (인증 단계 거절이므로 이중 주문 위험 없음)
+    if res.get('msg_cd') == 'EGW00123' or '만료된 token' in str(res.get('msg1', '')):
+        logging.warning("⚠️ KIS Token expired (order). Re-issuing token and retrying once...")
+        if os.path.exists("token.dat"):
+            try:
+                os.remove("token.dat")
+            except Exception:
+                pass
+        try:
+            self.issue_access_token()
+            res = do_request()
+        except Exception as e:
+            return {'rt_cd': '9', 'msg1': f'Token refresh failed on order: {str(e)}'}
+
+    return res
+
+
 # Apply Patches to Mojito
 kis.KoreaInvestment.fetch_balance_domestic = patched_fetch_balance_domestic
 kis.KoreaInvestment.fetch_balance_oversea = patched_fetch_balance_oversea
 kis.KoreaInvestment.fetch_balance = patched_fetch_balance
 kis.KoreaInvestment.fetch_price = patched_fetch_price
+kis.KoreaInvestment.create_order = patched_create_order
 
 class KISBroker:
     def __init__(self, config):

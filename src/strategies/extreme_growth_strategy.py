@@ -635,8 +635,15 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 self.liquidation_triggered = False
 
             # 보유 포지션 실시간 익절/손절 감시
+            # 한 종목 감시 중 발생한 예외가 메인 루프를 끝내면 봇 전체가 종료되어
+            # 나머지 보유 포지션이 방치된다. (실제로 폐지된 hashkey API 때문에
+            # 매도 경로에서 KeyError가 올라와 프로세스가 죽은 전례가 있다)
+            # 종목 단위로 격리하여 한 종목의 실패가 다른 종목 감시를 막지 않게 한다.
             for code in list(self.positions.keys()):
-                self.monitor_position(code)
+                try:
+                    self.monitor_position(code)
+                except Exception as e:
+                    logging.error(f"❌ [{code}] 포지션 감시 중 오류 (계속 진행): {e}")
 
             # ── 시장 하락장(bear market) 게이트 ──────────────────────────────
             # 시장 대표 지수가 하락 추세이면 신규 매수를 전면 중단한다.

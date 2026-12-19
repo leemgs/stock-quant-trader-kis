@@ -1,10 +1,12 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+
 :root {
     --bg-color: #0a0a0f;
     --card-bg: rgba(255, 255, 255, 0.05);
     --primary-color: #007aff;
     --secondary-color: #7000ff;
     --text-color: #ffffff;
-    --text-muted: #a0a0a0;
+    --text-muted: #a8abb5;
     --accent-gradient: linear-gradient(135deg, #007aff, #7000ff);
     --glass-border: rgba(255, 255, 255, 0.1);
 }
@@ -22,10 +24,14 @@ html {
 body {
     background-color: var(--bg-color);
     color: var(--text-color);
-    font-family: 'Inter', sans-serif;
+    font-family: 'Pretendard Variable', Pretendard, 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
     line-height: 1.6;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    word-break: keep-all;
 }
+
+a:focus-visible, button:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; border-radius: 6px; }
 
 h1, h2, h3, .logo {
     font-family: 'Outfit', sans-serif;
@@ -500,9 +506,110 @@ footer {
 .delay-1 { transition-delay: 0.2s; }
 .delay-2 { transition-delay: 0.4s; }
 
+/* 모바일 메뉴 토글 버튼 (데스크톱에서는 숨김) */
+.nav-toggle {
+    display: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    padding: 0.35rem 0.75rem;
+    font-size: 1.25rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+/* 홈 화면 실시간 시장 국면 스트립 */
+.market-strip-wrap { margin-top: 2rem; }
+.market-strip {
+    background: var(--card-bg); border: 1px solid var(--glass-border); border-radius: 18px;
+    padding: 1rem 1.25rem; backdrop-filter: blur(8px);
+}
+.market-strip[hidden] { display: none; }
+.ms-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; font-size: 0.9rem; color: var(--text-muted); }
+.ms-head b { color: var(--text-color); font-size: 1rem; }
+.ms-head a { margin-left: auto; color: #7dd3fc; text-decoration: none; font-weight: 600; }
+.ms-head a:hover { text-decoration: underline; }
+.ms-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.ms-chip {
+    display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--text-color);
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--glass-border); border-left: 4px solid #64748b;
+    border-radius: 12px; padding: 10px 12px; transition: transform .15s, border-color .15s;
+}
+.ms-chip:hover { transform: translateY(-2px); border-color: #60a5fa; }
+.ms-chip span { font-size: 0.82rem; color: var(--text-muted); }
+.ms-chip b { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.ms-chip.bull { border-left-color: #22c55e; } .ms-chip.bull b { color: #4ade80; }
+.ms-chip.bear { border-left-color: #ef4444; } .ms-chip.bear b { color: #f87171; }
+.ms-chip.flat b { color: var(--text-muted); }
+.ms-foot { margin-top: 10px; font-size: 0.78rem; color: var(--text-muted); }
+
+/* 푸터 페이지 링크 */
+.footer-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-bottom: 1.25rem; font-size: 0.9rem; }
+.footer-links a { color: var(--text-muted); text-decoration: none; }
+.footer-links a:hover { color: #fff; text-decoration: underline; }
+
 /* Mobile */
-@media (max-width: 768px) {
-    #hero h1 { font-size: 2.5rem; }
+@media (max-width: 860px) {
+    .container { padding: 0 1.15rem; }
+    #hero { height: auto; min-height: 88vh; padding: 7.5rem 0 3.5rem; }
+    #hero h1 { font-size: 2.35rem; }
+    .hero-content p { font-size: 1.02rem; margin-bottom: 1.75rem; }
+    .hero-btns { flex-wrap: wrap; gap: 0.75rem; }
+    .btn-primary, .btn-secondary { padding: 0.85rem 1.6rem; }
+    .section { padding: 4rem 0; }
+    .section-title { font-size: 1.9rem; margin-bottom: 2.25rem; }
+    .page-title { font-size: 2.2rem; }
+    .page-subtitle { font-size: 1rem; margin-bottom: 2.5rem; }
     .strategy-content { grid-template-columns: 1fr; }
-    .nav-links { display: none; }
+    .strategy-box { padding: 2rem 1.25rem; border-radius: 22px; }
+    .feature-card { padding: 1.75rem; }
+    .profit-section { padding: 1.75rem 1.25rem; }
+    .detail-card { grid-template-columns: 1fr; gap: 2rem; margin-bottom: 4rem; }
+    .detail-card.reverse { direction: ltr; }
+    .detail-img { height: 240px; }
+    .manual-grid { grid-template-columns: 1fr; gap: 1.5rem; }
+    .manual-sidebar ul { position: static; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .manual-sidebar li { margin-bottom: 0; }
+    .manual-sidebar a { display: inline-block; padding: 0.4rem 0.75rem; border: 1px solid var(--glass-border); border-radius: 999px; font-size: 0.85rem; }
+    .manual-main section { margin-bottom: 3rem; }
+    .manual-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+    .contact-card { padding: 2rem 1.25rem; }
+    .email-box { padding: 1.5rem 1.25rem; }
+    .email-link { font-size: 1.35rem; }
+    .code-box, .config-highlight { overflow-x: auto; }
+    .market-strip { padding: 0.9rem 1rem; }
+
+    /* 좁은 화면: 햄버거 버튼 + 드롭다운 메뉴 (이전에는 .nav-links 가 display:none 이라 메뉴 이동이 불가능했다) */
+    header nav { position: relative; }
+    .nav-toggle { display: inline-flex; align-items: center; justify-content: center; }
+    .nav-links {
+        display: none;
+        position: absolute; top: calc(100% + 0.65rem); left: 1rem; right: 1rem;
+        flex-direction: column; align-items: stretch; gap: 0.15rem;
+        padding: 0.6rem;
+        background: rgba(12, 14, 22, 0.98);
+        border: 1px solid var(--glass-border); border-radius: 14px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+        max-height: calc(100vh - 90px); overflow-y: auto;
+    }
+    .nav-links.open { display: flex; }
+    .nav-links li { width: 100%; }
+    .nav-links a { display: block; padding: 0.65rem 0.8rem; border-radius: 9px; font-size: 0.95rem; }
+    .nav-links a:hover { background: rgba(255, 255, 255, 0.07); }
+    .nav-links .btn-github { text-align: center; margin-top: 0.3rem; }
+}
+
+@media (max-width: 420px) {
+    #hero h1 { font-size: 2rem; }
+    .page-title { font-size: 1.85rem; }
+    .stat, .summary-item h3 { font-size: 1.8rem; }
+}
+
+/* 모션 줄이기 설정을 켠 사용자에게는 애니메이션을 끈다 */
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .fade-in { opacity: 1; transform: none; transition: none; }
+    .feature-card, .feature-img, .btn-primary { transition: none; }
+    .feature-card:hover, .btn-primary:hover, .ms-chip:hover { transform: none; }
 }

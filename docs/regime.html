@@ -4,31 +4,55 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>실시간 시장 국면 - Stock Quant Trader</title>
+    <meta name="description" content="주요 글로벌 지수(KOSPI, S&P500, 나스닥 등)의 200일 이동평균선 기준 상승장·하락장 판정을 실시간으로 보여 줍니다.">
+    <meta property="og:title" content="실시간 시장 국면 - Stock Quant Trader">
+    <meta property="og:description" content="주요 글로벌 지수(KOSPI, S&P500, 나스닥 등)의 200일 이동평균선 기준 상승장·하락장 판정을 실시간으로 보여 줍니다.">
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Outfit:wght@400;700&display=swap" rel="stylesheet">
     <style>
         .regime-wrap { max-width: 900px; margin: 0 auto; }
         .regime-card {
-            background:#fff; border:1px solid #e6e6e6; border-radius:12px;
-            padding:20px 22px; box-shadow:0 6px 18px rgba(0,0,0,0.06); margin-top:24px;
+            background:#fff; border:1px solid #e6e6e6; border-radius:16px;
+            padding:22px 24px; box-shadow:0 10px 30px rgba(0,0,0,0.18); margin-top:24px; color:#1a2233;
         }
         .regime-title { font-size:20px; font-weight:800; color:#03256C; margin:0 0 4px 0; }
-        .regime-sub { font-size:13px; color:#888; margin:0 0 16px 0; }
-        table.regime { width:100%; border-collapse:collapse; font-size:15px; }
-        table.regime th { text-align:left; padding:10px 12px; color:#555; border-bottom:2px solid #e0e0e0; background:#f8f9fa; }
+        .regime-sub { font-size:13px; color:#5b6472; margin:0 0 16px 0; }
+        .regime-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; }
+        .rs-chip { display:inline-flex; align-items:baseline; gap:6px; padding:6px 12px; border-radius:999px; font-size:13px; font-weight:700; border:1px solid transparent; }
+        .rs-chip b { font-size:16px; font-variant-numeric:tabular-nums; }
+        .rs-chip.bull { background:#e8f5e9; color:#1b5e20; border-color:#a5d6a7; }
+        .rs-chip.bear { background:#ffebee; color:#b71c1c; border-color:#ef9a9a; }
+        .rs-chip.stale { background:#fff8e1; color:#8d6e00; border-color:#ffe082; }
+        .rs-note { flex:1 1 100%; font-size:13px; color:#4b5563; }
+        .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+        table.regime { width:100%; border-collapse:collapse; font-size:15px; min-width:560px; }
+        table.regime th { text-align:left; padding:10px 12px; color:#4b5563; border-bottom:2px solid #e0e0e0; background:#f8f9fa; white-space:nowrap; }
         table.regime td { padding:11px 12px; border-bottom:1px solid #eee; }
-        table.regime td.num { text-align:right; font-variant-numeric:tabular-nums; }
-        .bull { color:#2e7d32; font-weight:700; }
-        .bear { color:#e53935; font-weight:700; }
-        .muted { color:#999; }
+        table.regime td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+        table.regime tr:last-child td { border-bottom:0; }
+        .bull { color:#1b7f2a; font-weight:700; }
+        .bear { color:#d32f2f; font-weight:700; }
+        .muted { color:#6b7280; }
         .stale { font-size:11px; color:#f9a825; }
-        .updated { font-size:12px; color:#888; margin-top:14px; text-align:right; }
+        .updated { font-size:12px; color:#6b7280; margin-top:14px; text-align:right; }
         .refresh-btn {
-            border:1px solid #ccc; background:#fff; border-radius:8px; padding:6px 12px;
-            font-size:13px; cursor:pointer; color:#333;
+            border:1px solid #cfd4dc; background:#fff; border-radius:8px; padding:8px 14px;
+            font-size:13px; font-weight:600; cursor:pointer; color:#1f2937;
         }
         .refresh-btn:hover { background:#f2f2f2; }
-        .legend { font-size:12px; color:#666; margin-top:6px; }
+        .legend { font-size:12px; color:#4b5563; margin-top:8px; }
+        @media (max-width: 640px) {
+            .regime-card { padding:16px 14px; }
+            .regime-title { font-size:18px; }
+            .table-scroll { overflow:visible; }
+            table.regime { min-width:0; }
+            table.regime thead { display:none; }
+            table.regime, table.regime tbody, table.regime tr, table.regime td { display:block; width:100%; }
+            table.regime tr { border:1px solid #e5e7eb; border-radius:12px; padding:8px 12px; margin-bottom:8px; }
+            table.regime td { border:0; padding:4px 0; text-align:left !important; }
+            table.regime td[data-label]::before { content:attr(data-label) " · "; color:#6b7280; font-size:12px; font-weight:600; }
+            table.regime td.state { text-align:left !important; }
+        }
     </style>
     <script defer src="assets/site.js"></script>
 </head>
@@ -36,14 +60,16 @@
     <header id="main-header">
         <nav class="container">
             <div class="logo"><a href="index.html" style="text-decoration:none; color:inherit;">Stock Quant <span>Trader</span></a></div>
-            <ul class="nav-links">
-                <li><a href="regime.html">시장국면</a></li>
+            <button class="nav-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="main-nav-list">☰</button>
+            <ul class="nav-links" id="main-nav-list">
+                <li><a href="regime.html" class="active">시장국면</a></li>
                 <li><a href="features.html">주요기능</a></li>
                 <li><a href="high_profit.html">핵심가이드</a></li>
                 <li><a href="installation.html">설치방법</a></li>
                 <li><a href="manual.html">사용자매뉴얼</a></li>
                 <li><a href="strategy.html">수익전략</a></li>
-                <li><a href="https://github.com/leemgs/stock-quant-trader-kis" class="btn-github">GitHub</a></li>
+                <li><a href="contact.html">문의하기</a></li>
+                <li><a href="https://github.com/leemgs/stock-quant-trader-kis" class="btn-github" target="_blank" rel="noopener">GitHub</a></li>
             </ul>
         </nav>
     </header>
@@ -56,24 +82,29 @@
                         <p class="regime-title">🌐 실시간 시장 국면</p>
                         <p class="regime-sub">주요 글로벌 지수의 <b>200일 이동평균선</b> 기준 상승장/하락장 판정</p>
                     </div>
-                    <button class="refresh-btn" onclick="loadRegime()">🔄 새로고침</button>
+                    <button class="refresh-btn" type="button" onclick="loadRegime()">🔄 새로고침</button>
                 </div>
 
+                <div class="regime-summary" id="regime-summary" aria-live="polite"></div>
+
+                <div class="table-scroll">
                 <table class="regime">
                     <thead>
                         <tr>
                             <th>시장</th>
                             <th style="text-align:center;">상태</th>
                             <th style="text-align:right;">지수</th>
+                            <th style="text-align:right;">200일선</th>
                             <th style="text-align:right;">200일선 대비</th>
                         </tr>
                     </thead>
                     <tbody id="regime-body">
-                        <tr><td colspan="4" class="muted" style="text-align:center;padding:24px;">데이터를 불러오는 중…</td></tr>
+                        <tr><td colspan="5" class="muted" style="text-align:center;padding:24px;">데이터를 불러오는 중…</td></tr>
                     </tbody>
                 </table>
+                </div>
 
-                <p class="legend">🟢 상승장 = 현재가가 200일선 이상 &nbsp;·&nbsp; 🔴 하락장 = 현재가가 200일선 미만</p>
+                <p class="legend">🟢 상승장 = 현재가가 200일선 이상 &nbsp;·&nbsp; 🔴 하락장 = 현재가가 200일선 미만 &nbsp;·&nbsp; 200일선 대비 = 200일선에서 현재가가 얼마나 떨어져 있는지</p>
                 <p class="updated" id="regime-updated"></p>
             </div>
         </div>
@@ -86,6 +117,7 @@
         </div>
     </footer>
 
+    <script src="script.js"></script>
     <script src="regime.js"></script>
 </body>
 </html>

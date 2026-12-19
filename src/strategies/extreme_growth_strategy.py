@@ -8,6 +8,12 @@ from datetime import datetime, timezone, timedelta
 from .base_strategy import BaseStrategy
 from core.leverage_manager import DynamicLeverageManager
 from core.market_regime import MarketRegimeFilter
+from core.trading_costs import TradingCosts
+from core.exit_policy import ExitPolicy
+from core.risk_guard import RiskGuard
+from core.entry_filter import EnhancedEntryFilter
+from core.intraday_tape import IntradayTape
+from core.indicators import daily_atr_pct, sma
 
 class ExtremeGrowthStrategy(BaseStrategy):
     """
@@ -33,8 +39,10 @@ class ExtremeGrowthStrategy(BaseStrategy):
         self.current_date = time.strftime("%Y-%m-%d")
 
         # ─── 스마트 모멘텀 전략 파라미터 ──────────────────────────────────────
-        # 신규 매수 진입 시작 시간 (장초반 9시~9시15분 사이의 가짜 돌파/고변동성 손실 차단용)
-        self.buy_start_time = self.config.get('buy_start_time', '09:15:00')
+        # 신규 매수 진입 시작 시간 (장초반 가짜 돌파/고변동성 손실 차단용, 고도화 기본 10:00)
+        self.buy_start_time = self.config.get('buy_start_time', '10:00:00')
+        # 신규 매수 진입 마감 시간 (장 마감 15:15 전 청산할 시간을 남기기 위해 기본 14:00)
+        self.buy_end_time = self.config.get('buy_end_time', '14:00:00')
         # 진입 조건: 시가 대비 상승 임계값 (기본 1.5%) — 의미 있는 상승장에서만 진입
         self.breakout_threshold = float(self.config.get('breakout_threshold', 0.015))
         # 진입 조건: 시가 대비 최대 상승 제한값 (추격 매수 및 상단 꼭대기 물림 방지, 기본 7.0%)
@@ -81,6 +89,58 @@ class ExtremeGrowthStrategy(BaseStrategy):
         # 단타 원칙: 장 마감 시 손익과 무관하게 전량 청산하여 오버나잇 갭 리스크를 제거한다.
         # false로 두면 수익 포지션만 마감 청산하고 손실 포지션은 익일로 넘기는 구버전 동작.
         self.force_daily_liquidation = self.config.get('force_daily_liquidation', True)
+
+        # ─── 고도화(Enhanced) 비용·청산·리스크·진입품질 모듈 ────────────────────
+        # 기존 전략을 유지하면서도 기본값으로 고도화 로직을 켠다.
+        # EXTREME_GROWTH_ENHANCED_ENABLE=false 로 두면 기존 동작으로 되돌아간다.
+        self.enhanced_enable = bool(self.config.get('enhanced_enable', True))
+        self.costs = TradingCosts(
+            commission_rate=float(self.config.get('commission_rate', 0.00015)),
+            sell_tax_rate=float(self.config.get('sell_tax_rate', 0.0020)),
+            slippage_rate=float(self.config.get('slippage_rate', 0.0010)),
+        )
+        time_stop_minutes = int(self.config.get('time_stop_minutes', 180))
+        self.exit_policy = ExitPolicy(
+            costs=self.costs,
+            take_profit=self.take_profit,
+            stop_loss=self.stop_loss,
+            atr_stop_mult=float(self.config.get('atr_stop_mult', 0.45)),
+            min_stop_pct=float(self.config.get('min_stop_loss', 0.008)),
+            max_stop_pct=float(self.config.get('max_stop_loss', 0.03)),
+            risk_reward_ratio=float(self.config.get('risk_reward_ratio', 1.5)),
+            min_net_margin=float(self.config.get('min_net_margin', 0.005)),
+            trail_activation_pct=self.trailing_stop_activation,
+            trail_stop_pct=self.trailing_stop_pct,
+            trail_activation_atr_mult=float(self.config.get('trail_activation_atr_mult', 0.5)),
+            trail_atr_mult=float(self.config.get('trail_atr_mult', 0.25)),
+            breakeven_after_r=float(self.config.get('breakeven_after_r', 1.0)),
+            time_stop_seconds=(time_stop_minutes * 60) if time_stop_minutes > 0 else 0,
+            timeout_profit_threshold=self.timeout_profit_threshold,
+        )
+        self.risk_guard = RiskGuard(
+            max_consecutive_losses=int(self.config.get('max_consecutive_losses', 2)),
+            daily_loss_limit_pct=float(self.config.get('daily_loss_limit', 0.03)),
+            max_trades_per_day=int(self.config.get('max_trades_per_day', 3)),
+            loss_cooldown_minutes=int(self.config.get('loss_cooldown_minutes', 60)),
+            stop_loss_cooldown_minutes=int(self.config.get('stop_loss_cooldown_minutes', 1440)),
+            volatility_target_atr=float(self.config.get('volatility_target_atr', 0.03)),
+            volatility_scale_floor=float(self.config.get('volatility_scale_floor', 0.35)),
+        )
+        self.entry_filter = EnhancedEntryFilter(
+            min_vwap_extension=self.config.get('min_vwap_extension', 0.008),
+            max_vwap_extension=self.config.get('max_vwap_extension', 0.025),
+            min_volume_surge=self.config.get('min_volume_surge', 0.8),
+            max_volume_surge=self.config.get('max_volume_surge', 1.5),
+            max_day_return=self.config.get('max_day_return', 0.05),
+            min_bar_close_position=self.config.get('min_bar_close_position', 0.8),
+            stock_trend_ma_window=int(self.config.get('stock_trend_ma_window', 20) or 0),
+            max_open_extension_atr=self.config.get('max_open_extension_atr'),
+        )
+        self.regime_neutral_scale = float(self.config.get('regime_neutral_scale', 0.5))
+        # 종목별 당일 시세 테이프(5분봉 조립·VWAP·거래량 급증비)와 일봉 컨텍스트 캐시
+        self.tape = {}
+        self._daily_context_cache = {}
+        self._regime_exposure_scale = 1.0
 
         # ─── 시장 하락장(bear market) 필터 ────────────────────────────────────
         # 코스피/코스닥 등 시장 대표 지수가 하락 추세일 때는 개별 종목 모멘텀 신호가
@@ -193,6 +253,137 @@ class ExtremeGrowthStrategy(BaseStrategy):
         """
         self._record_price(code, current_price)
         return self._check_momentum(code)
+
+    # ─── 고도화: 일봉 컨텍스트·시세 테이프·진입 품질 필터 ──────────────────────
+    def _get_daily_context(self, code: str, today) -> dict:
+        """종목 일봉 컨텍스트(일봉 ATR14%, 20일선)를 하루 1회 조회해 캐시한다.
+
+        broker.get_daily_bars(code)가 없거나 실패하면 ATR/MA20은 None으로 두고
+        호출부가 안전하게 폴백한다(일봉 조회 실패가 매매 자체를 막지는 않는다).
+        """
+        key = (code, str(today))
+        if key in self._daily_context_cache:
+            return self._daily_context_cache[key]
+        ctx = {"atr_pct": None, "ma20": None}
+        bars = None
+        getter = getattr(self.broker, 'get_daily_bars', None)
+        if callable(getter):
+            try:
+                bars = getter(code, days=40)
+            except Exception as e:
+                logging.warning(f"⚠️ [{code}] 일봉 조회 실패: {e}")
+        if bars:
+            today_str = str(today).replace('-', '')
+            hist = []
+            for b in bars:
+                d = str(b.get('date', '')).replace('-', '')
+                if d and d >= today_str:
+                    continue  # 당일 미완성 봉은 제외(미래 정보 사용 방지)
+                hist.append(b)
+            hist = hist[-40:]
+            if len(hist) >= 5:
+                try:
+                    highs = [float(b['high']) for b in hist]
+                    lows = [float(b['low']) for b in hist]
+                    closes = [float(b['close']) for b in hist]
+                    ctx["atr_pct"] = daily_atr_pct(highs, lows, closes, period=14)
+                    ctx["ma20"] = sma(closes, 20)
+                except (KeyError, TypeError, ValueError):
+                    pass
+        self._daily_context_cache[key] = ctx
+        return ctx
+
+    def _fallback_atr_pct(self, quote) -> float:
+        """일봉을 못 구했을 때 당일 고저·전일 종가로 추정하는 ATR% 대용값."""
+        if not quote:
+            return None
+        try:
+            price = float(quote.get('price') or 0)
+            high = float(quote.get('high') or 0)
+            low = float(quote.get('low') or 0)
+            change_pct = float(quote.get('change_pct') or 0.0)
+            if price <= 0:
+                return None
+            prev_close = price / (1 + change_pct / 100.0) if change_pct != -100 else price
+            if high > 0 and low > 0:
+                tr = max(high - low, abs(high - prev_close), abs(low - prev_close))
+            else:
+                tr = 0
+            if tr <= 0 or prev_close <= 0:
+                return None
+            return tr / prev_close
+        except (TypeError, ValueError):
+            return None
+
+    def _update_tape(self, code: str, quote: dict, now_dt):
+        """신선한 시세 샘플을 종목별 IntradayTape에 반영한다."""
+        tape = self.tape.get(code)
+        if tape is None:
+            tape = IntradayTape()
+            self.tape[code] = tape
+        tape.update(quote.get('price'), quote.get('volume'), now_dt,
+                    trade_value=quote.get('trade_value'))
+        return tape
+
+    def _build_entry_snapshot(self, code: str, quote: dict, now_dt, ctx: dict) -> dict:
+        """진입 품질 필터가 볼 스냅샷(가격·VWAP 괴리·거래량 급증비·종가 위치·추세 등)."""
+        tape = self.tape.get(code)
+        price = float(quote.get('price') or 0)
+        vwap = tape.session_vwap(quote) if tape else None
+        surge = tape.volume_surge_ratio(now_dt) if tape else None
+        bar_pos = tape.last_bar_close_position(now_dt) if tape else None
+        change_pct = float(quote.get('change_pct') or 0.0)
+        prev_close = (price / (1 + change_pct / 100.0)) if (price > 0 and change_pct != -100) else None
+        atr_pct = (ctx or {}).get('atr_pct') or self._fallback_atr_pct(quote)
+        return {
+            "price": price,
+            "open": float(quote.get('open') or price),
+            "high": float(quote.get('high') or price),
+            "low": float(quote.get('low') or price),
+            "prev_close": prev_close,
+            "vwap": vwap,
+            "volume_surge": surge,
+            "bar_close_position": bar_pos,
+            "ma20": (ctx or {}).get('ma20'),
+            "atr_pct": atr_pct,
+            "max_breakout_threshold": self.max_breakout_threshold,
+        }
+
+    def _compute_regime_exposure_scale(self, detail: dict) -> float:
+        """국면 상세에서 동적 비중 배율을 계산: BULL=1.0, NEUTRAL=설정값, BEAR=0."""
+        if not detail:
+            return 1.0
+        states = [v.get("state") for v in detail.values()
+                  if isinstance(v, dict) and v.get("state")]
+        if not states:
+            return 1.0
+        if any(s == "BEAR" for s in states):
+            return 0.0
+        if all(s == "BULL" for s in states):
+            return 1.0
+        return max(0.0, min(1.0, self.regime_neutral_scale))
+
+    def apply_risk_scaling(self, qty: int, vol_scale: float = 1.0, regime_scale: float = 1.0) -> int:
+        """기본 주문 수량에 변동성 역가중·국면 비중을 곱한다.
+
+        - 국면 비중이 0(BEAR)이면 진입 금지(0주)
+        - 정수 주 단위 반올림으로 0주가 되면 최소 1주는 유지(소액 계좌 보호)
+        """
+        if qty <= 0:
+            return 0
+        if regime_scale <= 0:
+            return 0
+        scale = max(0.0, min(1.0, vol_scale)) * max(0.0, min(1.0, regime_scale))
+        if scale <= 0:
+            return 0
+        return max(1, int(qty * scale))
+
+    def _estimate_account_equity(self):
+        cash = self._cash_balance_cache.get('value')
+        if cash is None:
+            return None
+        positions_cost = sum(p.get('qty', 0) * p.get('buy_price', 0) for p in self.positions.values())
+        return cash + positions_cost
 
     def sync_positions_with_account(self):
         """실제 증권 계좌의 잔고(보유 종목)와 메모리 포지션(self.positions) 동기화 (고스트 포지션 방지)"""
@@ -410,6 +601,11 @@ class ExtremeGrowthStrategy(BaseStrategy):
             logging.warning(f"⚠️ [{code}] 포지션 실시간 가격 조회 실패: {e}")
             return
 
+        # ─── 고도화 경로: ATR 동적 손절·비용 인식 익절·트레일링·시간 손절 ───
+        if self.enhanced_enable:
+            self._monitor_position_enhanced(code, pos, current_price)
+            return
+
         profit = (current_price - buy_price) * qty
 
         # ── 1. 익절 조건: 목표가 도달 시 즉시 청산 ──────────────────────────
@@ -460,14 +656,48 @@ class ExtremeGrowthStrategy(BaseStrategy):
                     logging.info(f"⏳ [{code}] 매수 후 {self.holding_timeout}초 경과하였으나 목표 수익률({self.timeout_profit_threshold*100:.1f}%) 미만(현재가 {current_price:,}원, 목표가 {int(target_limit_price):,}원)이므로 손절선 도달 전까지 보유를 연장합니다.")
                     pos['timeout_extended_logged'] = True
 
-    def sell_position(self, code, current_price=50000, profit=0, reason=""):
+    def _monitor_position_enhanced(self, code, pos, current_price):
+        """고도화 청산 정책으로 보유 포지션을 감시한다."""
+        if 'stop_price' not in pos or 'target_price' not in pos or 'breakeven_price' not in pos:
+            # DB/계좌 동기화로 복구된 포지션: 일봉 ATR(없으면 당일 폭)으로 청산 상태를 보완
+            atr_pct = pos.get('atr_pct')
+            if not atr_pct:
+                quote = self.price_cache.get(code) if hasattr(self, 'price_cache') else None
+                atr_pct = self._fallback_atr_pct(quote)
+            self.exit_policy.ensure_state(pos, atr_pct)
+
+        now_ts = time.time()
+        should_exit, exit_code, reason = self.exit_policy.evaluate_price(pos, current_price, now_ts)
+        if should_exit:
+            profit = (current_price - pos['buy_price']) * pos['qty']
+            self.sell_position(code, current_price, profit, reason=reason, exit_code=exit_code)
+            return
+        # 청산 조건이 없으면 고점을 갱신해 본전/트레일링 스탑을 끌어올린다
+        prev_high = pos.get('trail_high', pos['buy_price'])
+        self.exit_policy.update_trailing(pos, current_price)
+        if pos.get('trail_high', prev_high) > prev_high:
+            logging.info(
+                f"📈 [{code}] 고점 갱신: {pos['trail_high']:,}원 "
+                f"(트레일링 활성={pos.get('trail_active')}, 기준가={pos.get('trail_stop')})")
+
+    def sell_position(self, code, current_price=50000, profit=0, reason="", exit_code=None):
         if code not in self.positions:
             return
             
         pos = self.positions[code]
         qty = pos['qty']
+
+        # 고도화 모드에서는 비용(수수료·거래세·슬리피지)을 차감한 순손익으로
+        # DB 기록·승률 집계·켈리 피드백을 한다(기존에는 총손익이라 비용 미반영).
+        gross_profit = (current_price - pos['buy_price']) * qty
+        if self.enhanced_enable:
+            net_profit = self.costs.net_pnl(pos['buy_price'], current_price, qty)
+        else:
+            net_profit = profit
         
-        logging.info(f"⚖️ [포지션 청산] {code} 매도 진행 ({reason}): 매도가 {current_price}원, 손익 {profit:+,}원")
+        logging.info(
+            f"⚖️ [포지션 청산] {code} 매도 진행 ({reason}): 매도가 {current_price}원, "
+            f"순손익 {net_profit:+,}원 (총손익 {gross_profit:+,}원)")
         # 실제 매도 주문 전송
         res = self.broker.send_sell_order(code, qty, current_price, order_type="01")
         
@@ -475,11 +705,20 @@ class ExtremeGrowthStrategy(BaseStrategy):
         if isinstance(res, dict) and res.get('rt_cd') == '0':
             # DB에 매도 기록
             if self.db:
-                self.db.log_trade(code, "SELL", qty, current_price, profit=profit)
+                self.db.log_trade(code, "SELL", qty, current_price, profit=net_profit)
                 
-            # 레버리지 매니저 피드백 반영
-            profit_pct = profit / (pos['buy_price'] * qty)
-            self.leverage_manager.update_trade_result(is_win=(profit > 0), profit_pct=profit_pct)
+            # 레버리지 매니저 피드백 반영 (고도화 모드에서는 비용 차감 순손익 기준)
+            profit_pct = net_profit / (pos['buy_price'] * qty) if (pos['buy_price'] * qty) else 0.0
+            self.leverage_manager.update_trade_result(is_win=(net_profit > 0), profit_pct=profit_pct)
+
+            # 리스크 가드 피드백(쿨다운·연속손실·일일손실 한도)
+            if self.enhanced_enable:
+                try:
+                    self.risk_guard.record_trade(
+                        code, net_profit, time.time(), exit_code or reason or "",
+                        equity=self._estimate_account_equity())
+                except Exception as e:
+                    logging.warning(f"⚠️ [{code}] 리스크 가드 기록 실패: {e}")
             
             # 예수금 캐시 즉각 무효화 및 당일 매매 종목 추가
             self._cash_balance_cache = {'value': None, 'time': 0}
@@ -591,6 +830,11 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 self.current_date = today_str
                 self.daily_open_prices = {}
                 self.traded_today = set()
+                self.risk_guard.start_day(today_str)
+                self._regime_exposure_scale = 1.0
+                # 하루 전 일봉 컨텍스트 캐시는 날짜 키를 포함하므로 오래된 항목만 정리한다
+                self._daily_context_cache = {
+                    k: v for k, v in self._daily_context_cache.items() if k[1] == today_str}
 
             # 5분마다 실제 증권 계좌 잔고와 메모리 포지션 재동기화 (레이스 컨디션 및 체결 누락 보정)
             if time.time() - self._last_sync_time > 300:
@@ -650,11 +894,14 @@ class ExtremeGrowthStrategy(BaseStrategy):
             # (보유 포지션 청산은 위에서 이미 처리되므로 하락장에도 정상 동작한다.)
             if self.market_regime is not None:
                 try:
-                    is_bear, bear_reason = self.market_regime.evaluate()
+                    is_bear, bear_reason, regime_detail = self.market_regime.evaluate_detail()
+                    self._regime_exposure_scale = self._compute_regime_exposure_scale(regime_detail)
                 except Exception as e:
                     logging.warning(f"⚠️ [MarketRegime] 하락장 판정 중 오류: {e}. 신규 매수를 계속 진행합니다.")
                     is_bear, bear_reason = False, ""
+                    self._regime_exposure_scale = 1.0
                 if is_bear:
+                    self._regime_exposure_scale = 0.0
                     # 하락장 지속 중에도 5분마다 사유를 재로그하여 '왜 매수가 없는지' 추적 가능하게 함
                     now_t = time.time()
                     if not self._bear_market_logged or (now_t - getattr(self, '_bear_market_log_time', 0) > 300):
@@ -687,6 +934,19 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 time.sleep(2.0)
                 continue
 
+            # ── 리스크 가드 서킷브레이커(연속손실·일일손실 한도) 게이트 ────────────
+            # 발동 시 당일 신규 진입 스캔을 건너뛴다(보유 포지션 감시·청산은 계속).
+            if self.enhanced_enable and self.risk_guard.halted:
+                now_t = time.time()
+                if now_t - getattr(self, '_risk_halt_log_time', 0) > 300:
+                    logging.warning(
+                        f"🛑 [리스크 가드] 당일 신규 진입 중단: {self.risk_guard.halt_reason}. "
+                        f"보유 포지션 청산 감시는 계속합니다.")
+                    self._risk_halt_log_time = now_t
+                gc.collect()
+                time.sleep(2.0)
+                continue
+
             # ── 진입 스킵 사유 집계 (왜 매수 시도가 0건인지 진단용) ───────────────
             skip_counts = {}
             order_attempts = 0
@@ -708,6 +968,11 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 # 설정된 시작 시간 이전 또는 15:15 이후에는 신규 매수 금지
                 if current_time < self.buy_start_time or is_after_market_close:
                     _skip(f"매매시간외(<{self.buy_start_time} 또는 ≥15:15)")
+                    continue
+
+                # 고도화 모드: 장 마감 전 청산할 시간을 남기기 위해 매수 마감 시각 이후 스캔 중단
+                if self.enhanced_enable and self.buy_end_time and current_time >= self.buy_end_time:
+                    _skip(f"매수마감(≥{self.buy_end_time})")
                     continue
 
                 # 예수금 부족으로 '매수 불가' 판정된 종목은 쿨다운(5분) 동안 시세 조회
@@ -736,9 +1001,16 @@ class ExtremeGrowthStrategy(BaseStrategy):
                                 'volume': float(quote.get('volume') or 0.0),
                                 'prev_volume': float(quote.get('prev_volume') or 0.0),
                                 'change_pct': float(quote.get('change_pct', 0.0)),
+                                'trade_value': float(quote.get('trade_value') or 0.0),
                                 'time': time.time()
                             }
                             price_refreshed = True  # 신선한 시세 → 모멘텀 기록 대상
+                            # 고도화: 신선한 시세를 종목별 5분봉 테이프(VWAP·거래량 급증비)에 반영
+                            if self.enhanced_enable:
+                                try:
+                                    self._update_tape(code, self.price_cache[code], now_kst)
+                                except Exception as _tape_err:
+                                    logging.debug(f"[{code}] tape 업데이트 실패: {_tape_err}")
                         else:
                             # 조회 실패: 직전 캐시가 있으면 그대로 쓰되 모멘텀 기록은 하지 않음
                             if code not in self.price_cache:
@@ -814,6 +1086,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
 
                 # 모든 조건을 충족해야 매수 신호 확정
                 is_breakout = is_above_threshold and is_rising_trend and is_near_high
+                snapshot = None
 
                 if is_breakout:
                     breakout_signals += 1
@@ -823,6 +1096,28 @@ class ExtremeGrowthStrategy(BaseStrategy):
                         f"당일 고점({daily_high:,}원) 대비 버퍼 통과, "
                         f"{self.momentum_ticks}틱 연속 상승 및 모멘텀 필터 통과"
                     )
+                    # ── 고도화 2차 관문: 리스크 가드 + 진입 품질 필터 ───────────────
+                    if self.enhanced_enable:
+                        allowed, guard_reason = self.risk_guard.can_enter(code, now_kst)
+                        if not allowed:
+                            logging.info(f"🛡️ [{code}] 진입 보류(리스크 가드): {guard_reason}")
+                            _skip(f"리스크가드({guard_reason})")
+                            is_breakout = False
+                        else:
+                            ctx = self._get_daily_context(code, today_date)
+                            snapshot = self._build_entry_snapshot(
+                                code, self.price_cache[code], now_kst, ctx)
+                            filter_ok, filter_reason = self.entry_filter.evaluate(snapshot)
+                            if not filter_ok:
+                                logging.info(f"🧪 [{code}] 진입 품질 필터 탈락: {filter_reason}")
+                                _skip(f"품질필터({filter_reason})")
+                                is_breakout = False
+                            else:
+                                logging.info(
+                                    f"✅ [{code}] 진입 품질 필터 통과: VWAP괴리="
+                                    f"{(snapshot['price']/snapshot['vwap']-1)*100:+.2f}%, "
+                                    f"거래량급증비={snapshot['volume_surge']:.2f}, "
+                                    f"ATR={((snapshot.get('atr_pct') or 0)*100):.2f}%")
                 else:
                     # 어떤 조건이 미충족인지 세분화하여 진단
                     if not is_above_threshold:
@@ -842,9 +1137,28 @@ class ExtremeGrowthStrategy(BaseStrategy):
 
                     # 실제 메모리에 등록된 포지션들의 매수 원금 계산 (동기화된 상태가 가장 정확함)
                     open_positions_cost = sum(pos['qty'] * pos['buy_price'] for pos in self.positions.values())
+                    if self.enhanced_enable:
+                        self.risk_guard.set_day_start_equity(real_cash + open_positions_cost)
 
                     target_qty, budget, available_capital = self.calculate_target_qty(
                         current_price, real_cash, open_positions_cost)
+
+                    # ── 고도화: 변동성 역가중 × 시장국면 동적 비중 ──────────────────
+                    if self.enhanced_enable and target_qty > 0:
+                        atr_pct = snapshot.get('atr_pct') if snapshot else None
+                        if not atr_pct:
+                            atr_pct = self._fallback_atr_pct(self.price_cache[code])
+                        vol_scale = self.risk_guard.volatility_scale(atr_pct)
+                        scaled_qty = self.apply_risk_scaling(
+                            target_qty, vol_scale, self._regime_exposure_scale)
+                        if scaled_qty != target_qty:
+                            logging.info(
+                                f"⚖️ [{code}] 리스크 비중 조정: {target_qty}주 → {scaled_qty}주 "
+                                f"(변동성 배율 {vol_scale:.2f} [ATR {((atr_pct or 0)*100):.2f}%], "
+                                f"국면 배율 {self._regime_exposure_scale:.2f})")
+                        if scaled_qty <= 0:
+                            _skip("리스크 비중 0")
+                        target_qty = scaled_qty
                     
                     if target_qty > 0:
                         order_attempts += 1
@@ -860,12 +1174,19 @@ class ExtremeGrowthStrategy(BaseStrategy):
                             is_margin = (target_qty * current_price) > real_cash
                             
                             # 포지션 등록 및 DB 기록
-                            self.positions[code] = {
+                            new_position = {
                                 'qty': target_qty,
                                 'buy_price': current_price,
                                 'buy_time': time.time(),
                                 'is_margin': is_margin
                             }
+                            if self.enhanced_enable:
+                                # ATR 동적 손절·비용 인식 목표가·트레일링 기준을 포지션에 박아둔다
+                                atr_pct = snapshot.get('atr_pct') if snapshot else None
+                                if not atr_pct:
+                                    atr_pct = self._fallback_atr_pct(self.price_cache[code])
+                                new_position.update(self.exit_policy.plan_entry(current_price, atr_pct))
+                            self.positions[code] = new_position
                             if self.db:
                                 self.db.log_trade(code, "BUY", target_qty, current_price, profit=0)
                                 

@@ -1,0 +1,1139 @@
+{
+  "generated_at_kst": "2026-12-19 11:18:26 KST",
+  "data_window": {
+    "first": "2026-09-22",
+    "last": "2026-12-18",
+    "trading_days": 60
+  },
+  "symbols_used": [
+    "000270",
+    "000490",
+    "000660",
+    "003490",
+    "005380",
+    "0053L0",
+    "005930",
+    "006400",
+    "008770",
+    "009150",
+    "012330",
+    "018260",
+    "026150",
+    "034020",
+    "034220",
+    "035420",
+    "035720",
+    "039130",
+    "058610",
+    "066570",
+    "080160",
+    "089590",
+    "108490",
+    "117730",
+    "137610",
+    "160190",
+    "207940",
+    "223310",
+    "271060",
+    "277810",
+    "293490",
+    "323410",
+    "348340",
+    "373220",
+    "377480",
+    "388720",
+    "389500",
+    "454910",
+    "460940"
+  ],
+  "symbols_requested": [
+    "005930",
+    "000660",
+    "035420",
+    "035720",
+    "223310",
+    "018260",
+    "066570",
+    "293490",
+    "277810",
+    "454910",
+    "108490",
+    "058610",
+    "389500",
+    "348340",
+    "117730",
+    "0053L0",
+    "388720",
+    "460940",
+    "012330",
+    "160190",
+    "009150",
+    "034220",
+    "377480",
+    "034020",
+    "373220",
+    "006400",
+    "000490",
+    "137610",
+    "271060",
+    "026150",
+    "207940",
+    "003490",
+    "089590",
+    "039130",
+    "080160",
+    "008770",
+    "005380",
+    "000270",
+    "323410"
+  ],
+  "fetch": {
+    "symbols": {
+      "005930": {
+        "source": "cache"
+      },
+      "000660": {
+        "source": "cache"
+      },
+      "035420": {
+        "source": "cache"
+      },
+      "035720": {
+        "source": "cache"
+      },
+      "223310": {
+        "source": "cache"
+      },
+      "018260": {
+        "source": "cache"
+      },
+      "066570": {
+        "source": "cache"
+      },
+      "293490": {
+        "source": "cache"
+      },
+      "277810": {
+        "source": "cache"
+      },
+      "454910": {
+        "source": "cache"
+      },
+      "108490": {
+        "source": "cache"
+      },
+      "058610": {
+        "source": "cache"
+      },
+      "389500": {
+        "source": "cache"
+      },
+      "348340": {
+        "source": "cache"
+      },
+      "117730": {
+        "source": "cache"
+      },
+      "0053L0": {
+        "source": "cache"
+      },
+      "388720": {
+        "source": "cache"
+      },
+      "460940": {
+        "source": "cache"
+      },
+      "012330": {
+        "source": "cache"
+      },
+      "160190": {
+        "source": "cache"
+      },
+      "009150": {
+        "source": "cache"
+      },
+      "034220": {
+        "source": "cache"
+      },
+      "377480": {
+        "source": "cache"
+      },
+      "034020": {
+        "source": "cache"
+      },
+      "373220": {
+        "source": "cache"
+      },
+      "006400": {
+        "source": "cache"
+      },
+      "000490": {
+        "source": "cache"
+      },
+      "137610": {
+        "source": "cache"
+      },
+      "271060": {
+        "source": "cache"
+      },
+      "026150": {
+        "source": "cache"
+      },
+      "207940": {
+        "source": "cache"
+      },
+      "003490": {
+        "source": "cache"
+      },
+      "089590": {
+        "source": "cache"
+      },
+      "039130": {
+        "source": "cache"
+      },
+      "080160": {
+        "source": "cache"
+      },
+      "008770": {
+        "source": "cache"
+      },
+      "005380": {
+        "source": "cache"
+      },
+      "000270": {
+        "source": "cache"
+      },
+      "323410": {
+        "source": "cache"
+      }
+    },
+    "errors": []
+  },
+  "assumptions": {
+    "timeframe": "5분봉(09:00~15:00, 야후 제공 구간). 신호 봉 종가 판단 → 다음 봉 시가 진입(미래정보 차단)",
+    "baseline_mapping": "실전 틱 모멘텀(3연속 상승 틱, 약 15~30초)을 5분봉 3연속 상승 종가로 근사",
+    "initial_capital_krw": 10000000,
+    "position_sizing": "콜드스타트 켈리 20% × 최대 1종목 × 무레버리지(정수 주)",
+    "costs": {
+      "commission_rate": 0.00015,
+      "sell_tax_rate": 0.002,
+      "slippage_rate_per_side": 0.001,
+      "round_trip_pct": 0.431
+    },
+    "daily_liquidation": "마지막 5분봉(15:00) 종가로 전량 청산(실전은 15:15)",
+    "regime_primary": "기본 비교는 시장국면 하드게이트 OFF (60거래일 중 bull_only 통과일이 3일뿐이어 표본 확보 목적). 국면 ON 결과는 regime_modes에 별도 수록"
+  },
+  "enhanced_defaults": {
+    "atr_stop_mult": 0.45,
+    "min_stop_pct": 0.008,
+    "max_stop_pct": 0.03,
+    "risk_reward_ratio": 1.5,
+    "min_net_margin": 0.005,
+    "trail_activation_atr_mult": 0.5,
+    "trail_atr_mult": 0.25,
+    "breakeven_after_r": 1.0,
+    "time_stop_minutes": 180,
+    "timeout_profit_threshold": 0.01,
+    "buy_start": "10:00",
+    "buy_end": "14:00",
+    "min_vwap_extension": 0.008,
+    "max_vwap_extension": 0.025,
+    "min_volume_surge": 0.8,
+    "max_volume_surge": 1.5,
+    "max_day_return": 0.05,
+    "min_bar_close_position": 0.8,
+    "stock_trend_ma_window": 20,
+    "max_consecutive_losses": 2,
+    "daily_loss_limit": 0.03,
+    "max_trades_per_day": 3,
+    "loss_cooldown_minutes": 60,
+    "stop_loss_cooldown_minutes": 1440,
+    "volatility_target_atr": 0.03,
+    "volatility_scale_floor": 0.35
+  },
+  "head_to_head": {
+    "full": {
+      "baseline": {
+        "trades": 157,
+        "wins": 63,
+        "losses": 94,
+        "win_rate": 40.13,
+        "avg_win": 16167.0,
+        "avg_loss": -25650.0,
+        "payoff": 0.63,
+        "profit_factor": 0.422,
+        "mdd_pct": 14.1,
+        "net_return_pct": -13.93,
+        "avg_ret_pct": -0.518,
+        "avg_gross_pct": -0.089,
+        "avg_cost_drag_pct": 0.429,
+        "expectancy": -8870.0,
+        "max_consec_loss": 10,
+        "avg_hold_min": 85.2,
+        "final_equity": 8607404.0,
+        "reasons": {
+          "daily_liquidation": 36,
+          "stop_loss": 62,
+          "timeout_profit": 48,
+          "trailing_stop": 9,
+          "gap_stop": 1,
+          "take_profit": 1
+        }
+      },
+      "enhanced": {
+        "trades": 28,
+        "wins": 17,
+        "losses": 11,
+        "win_rate": 60.71,
+        "avg_win": 13391.0,
+        "avg_loss": -12036.0,
+        "payoff": 1.113,
+        "profit_factor": 1.72,
+        "mdd_pct": 0.44,
+        "net_return_pct": 0.95,
+        "avg_ret_pct": 0.412,
+        "avg_gross_pct": 0.845,
+        "avg_cost_drag_pct": 0.433,
+        "expectancy": 3402.0,
+        "max_consec_loss": 2,
+        "avg_hold_min": 135.0,
+        "final_equity": 10095262.0,
+        "reasons": {
+          "time_profit": 2,
+          "stop_loss": 1,
+          "daily_liquidation": 7,
+          "trailing_stop": 3,
+          "time_stop": 10,
+          "breakeven_stop": 1,
+          "take_profit": 3,
+          "gap_stop": 1
+        }
+      }
+    },
+    "fold1": {
+      "baseline": {
+        "trades": 38,
+        "wins": 10,
+        "losses": 28,
+        "win_rate": 26.32,
+        "avg_win": 16428.0,
+        "avg_loss": -26789.0,
+        "payoff": 0.613,
+        "profit_factor": 0.219,
+        "mdd_pct": 5.91,
+        "net_return_pct": -5.86,
+        "avg_ret_pct": -0.854,
+        "avg_gross_pct": -0.426,
+        "avg_cost_drag_pct": 0.428,
+        "expectancy": -15416.0,
+        "max_consec_loss": 10,
+        "avg_hold_min": 111.2,
+        "final_equity": 9414186.0,
+        "reasons": {
+          "daily_liquidation": 11,
+          "stop_loss": 18,
+          "timeout_profit": 9
+        }
+      },
+      "enhanced": {
+        "trades": 7,
+        "wins": 5,
+        "losses": 2,
+        "win_rate": 71.43,
+        "avg_win": 14545.0,
+        "avg_loss": -22117.0,
+        "payoff": 0.658,
+        "profit_factor": 1.644,
+        "mdd_pct": 0.44,
+        "net_return_pct": 0.28,
+        "avg_ret_pct": 0.41,
+        "avg_gross_pct": 0.843,
+        "avg_cost_drag_pct": 0.433,
+        "expectancy": 4070.0,
+        "max_consec_loss": 2,
+        "avg_hold_min": 152.1,
+        "final_equity": 10028488.0,
+        "reasons": {
+          "time_profit": 2,
+          "stop_loss": 1,
+          "daily_liquidation": 2,
+          "trailing_stop": 1,
+          "time_stop": 1
+        }
+      }
+    },
+    "fold2": {
+      "baseline": {
+        "trades": 58,
+        "wins": 27,
+        "losses": 31,
+        "win_rate": 46.55,
+        "avg_win": 17267.0,
+        "avg_loss": -29729.0,
+        "payoff": 0.581,
+        "profit_factor": 0.506,
+        "mdd_pct": 4.55,
+        "net_return_pct": -4.55,
+        "avg_ret_pct": -0.447,
+        "avg_gross_pct": -0.017,
+        "avg_cost_drag_pct": 0.429,
+        "expectancy": -7852.0,
+        "max_consec_loss": 7,
+        "avg_hold_min": 69.5,
+        "final_equity": 9544591.0,
+        "reasons": {
+          "stop_loss": 23,
+          "timeout_profit": 23,
+          "daily_liquidation": 8,
+          "trailing_stop": 3,
+          "gap_stop": 1
+        }
+      },
+      "enhanced": {
+        "trades": 3,
+        "wins": 1,
+        "losses": 2,
+        "win_rate": 33.33,
+        "avg_win": 27142.0,
+        "avg_loss": -5210.0,
+        "payoff": 5.209,
+        "profit_factor": 2.605,
+        "mdd_pct": 0.1,
+        "net_return_pct": 0.17,
+        "avg_ret_pct": 0.216,
+        "avg_gross_pct": 0.648,
+        "avg_cost_drag_pct": 0.432,
+        "expectancy": 5574.0,
+        "max_consec_loss": 1,
+        "avg_hold_min": 86.7,
+        "final_equity": 10016721.0,
+        "reasons": {
+          "breakeven_stop": 1,
+          "take_profit": 1,
+          "time_stop": 1
+        }
+      }
+    },
+    "fold3": {
+      "baseline": {
+        "trades": 61,
+        "wins": 26,
+        "losses": 35,
+        "win_rate": 42.62,
+        "avg_win": 17689.0,
+        "avg_loss": -24764.0,
+        "payoff": 0.714,
+        "profit_factor": 0.531,
+        "mdd_pct": 4.29,
+        "net_return_pct": -4.07,
+        "avg_ret_pct": -0.378,
+        "avg_gross_pct": 0.052,
+        "avg_cost_drag_pct": 0.43,
+        "expectancy": -6670.0,
+        "max_consec_loss": 3,
+        "avg_hold_min": 84.0,
+        "final_equity": 9593159.0,
+        "reasons": {
+          "stop_loss": 21,
+          "daily_liquidation": 17,
+          "timeout_profit": 16,
+          "trailing_stop": 6,
+          "take_profit": 1
+        }
+      },
+      "enhanced": {
+        "trades": 18,
+        "wins": 11,
+        "losses": 7,
+        "win_rate": 61.11,
+        "avg_win": 11569.0,
+        "avg_loss": -11057.0,
+        "payoff": 1.046,
+        "profit_factor": 1.644,
+        "mdd_pct": 0.33,
+        "net_return_pct": 0.5,
+        "avg_ret_pct": 0.446,
+        "avg_gross_pct": 0.879,
+        "avg_cost_drag_pct": 0.433,
+        "expectancy": 2770.0,
+        "max_consec_loss": 2,
+        "avg_hold_min": 136.4,
+        "final_equity": 10049860.0,
+        "reasons": {
+          "time_stop": 8,
+          "take_profit": 2,
+          "daily_liquidation": 5,
+          "trailing_stop": 2,
+          "gap_stop": 1
+        }
+      }
+    },
+    "H1": {
+      "baseline": {
+        "trades": 71,
+        "wins": 27,
+        "losses": 44,
+        "win_rate": 38.03,
+        "avg_win": 17442.0,
+        "avg_loss": -26797.0,
+        "payoff": 0.651,
+        "profit_factor": 0.399,
+        "mdd_pct": 7.98,
+        "net_return_pct": -7.08,
+        "avg_ret_pct": -0.571,
+        "avg_gross_pct": -0.142,
+        "avg_cost_drag_pct": 0.429,
+        "expectancy": -9974.0,
+        "max_consec_loss": 10,
+        "avg_hold_min": 89.2,
+        "final_equity": 9291878.0,
+        "reasons": {
+          "daily_liquidation": 16,
+          "stop_loss": 28,
+          "timeout_profit": 24,
+          "trailing_stop": 2,
+          "gap_stop": 1
+        }
+      },
+      "enhanced": {
+        "trades": 9,
+        "wins": 6,
+        "losses": 3,
+        "win_rate": 66.67,
+        "avg_win": 16644.0,
+        "avg_loss": -14745.0,
+        "payoff": 1.129,
+        "profit_factor": 2.258,
+        "mdd_pct": 0.44,
+        "net_return_pct": 0.56,
+        "avg_ret_pct": 0.553,
+        "avg_gross_pct": 0.987,
+        "avg_cost_drag_pct": 0.434,
+        "expectancy": 6181.0,
+        "max_consec_loss": 2,
+        "avg_hold_min": 127.2,
+        "final_equity": 10055630.0,
+        "reasons": {
+          "time_profit": 2,
+          "stop_loss": 1,
+          "daily_liquidation": 2,
+          "trailing_stop": 1,
+          "time_stop": 1,
+          "breakeven_stop": 1,
+          "take_profit": 1
+        }
+      }
+    },
+    "H2": {
+      "baseline": {
+        "trades": 86,
+        "wins": 36,
+        "losses": 50,
+        "win_rate": 41.86,
+        "avg_win": 16614.0,
+        "avg_loss": -26448.0,
+        "payoff": 0.628,
+        "profit_factor": 0.452,
+        "mdd_pct": 7.74,
+        "net_return_pct": -7.24,
+        "avg_ret_pct": -0.475,
+        "avg_gross_pct": -0.046,
+        "avg_cost_drag_pct": 0.429,
+        "expectancy": -8422.0,
+        "max_consec_loss": 7,
+        "avg_hold_min": 82.0,
+        "final_equity": 9275683.0,
+        "reasons": {
+          "timeout_profit": 24,
+          "stop_loss": 34,
+          "daily_liquidation": 20,
+          "trailing_stop": 7,
+          "take_profit": 1
+        }
+      },
+      "enhanced": {
+        "trades": 19,
+        "wins": 11,
+        "losses": 8,
+        "win_rate": 57.89,
+        "avg_win": 11569.0,
+        "avg_loss": -10923.0,
+        "payoff": 1.059,
+        "profit_factor": 1.456,
+        "mdd_pct": 0.33,
+        "net_return_pct": 0.4,
+        "avg_ret_pct": 0.345,
+        "avg_gross_pct": 0.778,
+        "avg_cost_drag_pct": 0.433,
+        "expectancy": 2098.0,
+        "max_consec_loss": 2,
+        "avg_hold_min": 138.7,
+        "final_equity": 10039871.0,
+        "reasons": {
+          "time_stop": 9,
+          "take_profit": 2,
+          "daily_liquidation": 5,
+          "trailing_stop": 2,
+          "gap_stop": 1
+        }
+      }
+    }
+  },
+  "regime_modes": {
+    "bull_only": {
+      "baseline": {
+        "trades": 10,
+        "wins": 3,
+        "losses": 7,
+        "win_rate": 30.0,
+        "avg_win": 17180.0,
+        "avg_loss": -28392.0,
+        "payoff": 0.605,
+        "profit_factor": 0.259,
+        "mdd_pct": 1.47,
+        "net_return_pct": -1.47,
+        "avg_ret_pct": -0.771,
+        "avg_gross_pct": -0.343,
+        "avg_cost_drag_pct": 0.428,
+        "expectancy": -14720.0,
+        "max_consec_loss": 4,
+        "avg_hold_min": 110.0,
+        "final_equity": 9852796.0,
+        "reasons": {
+          "daily_liquidation": 3,
+          "stop_loss": 5,
+          "timeout_profit": 2
+        }
+      },
+      "enhanced": {
+        "trades": 0,
+        "wins": 0,
+        "losses": 0,
+        "win_rate": 0.0,
+        "avg_win": 0.0,
+        "avg_loss": 0.0,
+        "payoff": null,
+        "profit_factor": null,
+        "mdd_pct": 0.0,
+        "net_return_pct": 0.0,
+        "avg_ret_pct": 0.0,
+        "avg_gross_pct": 0.0,
+        "avg_cost_drag_pct": 0.0,
+        "expectancy": 0.0,
+        "max_consec_loss": 0,
+        "avg_hold_min": 0.0,
+        "final_equity": 10000000.0,
+        "reasons": {}
+      }
+    },
+    "not_bear": {
+      "baseline": {
+        "trades": 18,
+        "wins": 3,
+        "losses": 15,
+        "win_rate": 16.67,
+        "avg_win": 17164.0,
+        "avg_loss": -30198.0,
+        "payoff": 0.568,
+        "profit_factor": 0.114,
+        "mdd_pct": 4.01,
+        "net_return_pct": -4.01,
+        "avg_ret_pct": -1.223,
+        "avg_gross_pct": -0.797,
+        "avg_cost_drag_pct": 0.426,
+        "expectancy": -22304.0,
+        "max_consec_loss": 8,
+        "avg_hold_min": 113.9,
+        "final_equity": 9598521.0,
+        "reasons": {
+          "daily_liquidation": 4,
+          "stop_loss": 12,
+          "timeout_profit": 2
+        }
+      },
+      "enhanced": {
+        "trades": 3,
+        "wins": 2,
+        "losses": 1,
+        "win_rate": 66.67,
+        "avg_win": 6022.0,
+        "avg_loss": -1739.0,
+        "payoff": 3.463,
+        "profit_factor": 6.925,
+        "mdd_pct": 0.02,
+        "net_return_pct": 0.1,
+        "avg_ret_pct": 1.016,
+        "avg_gross_pct": 1.451,
+        "avg_cost_drag_pct": 0.436,
+        "expectancy": 3435.0,
+        "max_consec_loss": 1,
+        "avg_hold_min": 141.7,
+        "final_equity": 10010305.0,
+        "reasons": {
+          "trailing_stop": 1,
+          "time_stop": 1,
+          "daily_liquidation": 1
+        }
+      }
+    }
+  },
+  "sensitivity": {
+    "base(기본값)": {
+      "trades": 28,
+      "wins": 17,
+      "losses": 11,
+      "win_rate": 60.71,
+      "avg_win": 13391.0,
+      "avg_loss": -12036.0,
+      "payoff": 1.113,
+      "profit_factor": 1.72,
+      "mdd_pct": 0.44,
+      "net_return_pct": 0.95,
+      "avg_ret_pct": 0.412,
+      "avg_gross_pct": 0.845,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3402.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 135.0,
+      "final_equity": 10095262.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 7,
+        "trailing_stop": 3,
+        "time_stop": 10,
+        "breakeven_stop": 1,
+        "take_profit": 3,
+        "gap_stop": 1
+      }
+    },
+    "atr_stop_mult 0.35": {
+      "trades": 30,
+      "wins": 15,
+      "losses": 15,
+      "win_rate": 50.0,
+      "avg_win": 14355.0,
+      "avg_loss": -8345.0,
+      "payoff": 1.72,
+      "profit_factor": 1.72,
+      "mdd_pct": 0.34,
+      "net_return_pct": 0.9,
+      "avg_ret_pct": 0.367,
+      "avg_gross_pct": 0.8,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3005.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 120.7,
+      "final_equity": 10090158.0,
+      "reasons": {
+        "time_profit": 1,
+        "stop_loss": 2,
+        "time_stop": 10,
+        "take_profit": 5,
+        "daily_liquidation": 8,
+        "breakeven_stop": 3,
+        "trailing_stop": 1
+      }
+    },
+    "atr_stop_mult 0.55": {
+      "trades": 28,
+      "wins": 17,
+      "losses": 11,
+      "win_rate": 60.71,
+      "avg_win": 13819.0,
+      "avg_loss": -11476.0,
+      "payoff": 1.204,
+      "profit_factor": 1.861,
+      "mdd_pct": 0.47,
+      "net_return_pct": 1.09,
+      "avg_ret_pct": 0.448,
+      "avg_gross_pct": 0.882,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3881.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 142.0,
+      "final_equity": 10108676.0,
+      "reasons": {
+        "time_profit": 2,
+        "time_stop": 12,
+        "daily_liquidation": 7,
+        "trailing_stop": 3,
+        "breakeven_stop": 1,
+        "take_profit": 3
+      }
+    },
+    "risk_reward_ratio 1.2": {
+      "trades": 30,
+      "wins": 18,
+      "losses": 12,
+      "win_rate": 60.0,
+      "avg_win": 13707.0,
+      "avg_loss": -11892.0,
+      "payoff": 1.153,
+      "profit_factor": 1.729,
+      "mdd_pct": 0.44,
+      "net_return_pct": 1.04,
+      "avg_ret_pct": 0.377,
+      "avg_gross_pct": 0.81,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3467.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 129.3,
+      "final_equity": 10104020.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 9,
+        "take_profit": 6,
+        "time_stop": 10,
+        "trailing_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "risk_reward_ratio 2.0": {
+      "trades": 28,
+      "wins": 17,
+      "losses": 11,
+      "win_rate": 60.71,
+      "avg_win": 13642.0,
+      "avg_loss": -12036.0,
+      "payoff": 1.133,
+      "profit_factor": 1.752,
+      "mdd_pct": 0.44,
+      "net_return_pct": 1.0,
+      "avg_ret_pct": 0.438,
+      "avg_gross_pct": 0.872,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3555.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 135.4,
+      "final_equity": 10099527.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 7,
+        "trailing_stop": 4,
+        "time_stop": 10,
+        "breakeven_stop": 1,
+        "take_profit": 2,
+        "gap_stop": 1
+      }
+    },
+    "trail_atr_mult 0.35": {
+      "trades": 28,
+      "wins": 16,
+      "losses": 12,
+      "win_rate": 57.14,
+      "avg_win": 13238.0,
+      "avg_loss": -11015.0,
+      "payoff": 1.202,
+      "profit_factor": 1.602,
+      "mdd_pct": 0.44,
+      "net_return_pct": 0.8,
+      "avg_ret_pct": 0.364,
+      "avg_gross_pct": 0.797,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 2844.0,
+      "max_consec_loss": 3,
+      "avg_hold_min": 135.2,
+      "final_equity": 10079624.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 8,
+        "breakeven_stop": 2,
+        "time_stop": 10,
+        "take_profit": 3,
+        "trailing_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "time_stop_minutes 120": {
+      "trades": 30,
+      "wins": 13,
+      "losses": 17,
+      "win_rate": 43.33,
+      "avg_win": 12548.0,
+      "avg_loss": -8973.0,
+      "payoff": 1.398,
+      "profit_factor": 1.069,
+      "mdd_pct": 0.78,
+      "net_return_pct": 0.11,
+      "avg_ret_pct": 0.113,
+      "avg_gross_pct": 0.545,
+      "avg_cost_drag_pct": 0.432,
+      "expectancy": 353.0,
+      "max_consec_loss": 8,
+      "avg_hold_min": 102.5,
+      "final_equity": 10010582.0,
+      "reasons": {
+        "time_stop": 15,
+        "daily_liquidation": 5,
+        "time_profit": 5,
+        "breakeven_stop": 1,
+        "take_profit": 2,
+        "trailing_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "time_stop_minutes 240": {
+      "trades": 27,
+      "wins": 15,
+      "losses": 12,
+      "win_rate": 55.56,
+      "avg_win": 14980.0,
+      "avg_loss": -11854.0,
+      "payoff": 1.264,
+      "profit_factor": 1.58,
+      "mdd_pct": 0.44,
+      "net_return_pct": 0.82,
+      "avg_ret_pct": 0.386,
+      "avg_gross_pct": 0.819,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3054.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 159.1,
+      "final_equity": 10082451.0,
+      "reasons": {
+        "daily_liquidation": 11,
+        "stop_loss": 1,
+        "trailing_stop": 3,
+        "time_profit": 1,
+        "breakeven_stop": 1,
+        "take_profit": 3,
+        "time_stop": 6,
+        "gap_stop": 1
+      }
+    },
+    "buy_start 09:45": {
+      "trades": 30,
+      "wins": 18,
+      "losses": 12,
+      "win_rate": 60.0,
+      "avg_win": 11301.0,
+      "avg_loss": -14015.0,
+      "payoff": 0.806,
+      "profit_factor": 1.21,
+      "mdd_pct": 0.65,
+      "net_return_pct": 0.35,
+      "avg_ret_pct": 0.144,
+      "avg_gross_pct": 0.576,
+      "avg_cost_drag_pct": 0.432,
+      "expectancy": 1175.0,
+      "max_consec_loss": 3,
+      "avg_hold_min": 136.3,
+      "final_equity": 10035245.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 2,
+        "daily_liquidation": 8,
+        "trailing_stop": 3,
+        "time_stop": 11,
+        "breakeven_stop": 1,
+        "take_profit": 2,
+        "gap_stop": 1
+      }
+    },
+    "buy_end 14:30": {
+      "trades": 30,
+      "wins": 18,
+      "losses": 12,
+      "win_rate": 60.0,
+      "avg_win": 12723.0,
+      "avg_loss": -11742.0,
+      "payoff": 1.084,
+      "profit_factor": 1.625,
+      "mdd_pct": 0.44,
+      "net_return_pct": 0.88,
+      "avg_ret_pct": 0.372,
+      "avg_gross_pct": 0.805,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 2937.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 129.0,
+      "final_equity": 10088112.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 9,
+        "trailing_stop": 3,
+        "time_stop": 10,
+        "breakeven_stop": 1,
+        "take_profit": 3,
+        "gap_stop": 1
+      }
+    },
+    "VWAP min 필터 해제": {
+      "trades": 30,
+      "wins": 17,
+      "losses": 13,
+      "win_rate": 56.67,
+      "avg_win": 15361.0,
+      "avg_loss": -11504.0,
+      "payoff": 1.335,
+      "profit_factor": 1.746,
+      "mdd_pct": 0.45,
+      "net_return_pct": 1.12,
+      "avg_ret_pct": 0.42,
+      "avg_gross_pct": 0.853,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 3719.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 131.3,
+      "final_equity": 10111573.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 8,
+        "trailing_stop": 3,
+        "time_stop": 10,
+        "take_profit": 4,
+        "breakeven_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "거래량 밴드 해제": {
+      "trades": 49,
+      "wins": 22,
+      "losses": 27,
+      "win_rate": 44.9,
+      "avg_win": 14408.0,
+      "avg_loss": -13979.0,
+      "payoff": 1.031,
+      "profit_factor": 0.84,
+      "mdd_pct": 1.51,
+      "net_return_pct": -0.6,
+      "avg_ret_pct": -0.095,
+      "avg_gross_pct": 0.336,
+      "avg_cost_drag_pct": 0.431,
+      "expectancy": -1234.0,
+      "max_consec_loss": 4,
+      "avg_hold_min": 125.3,
+      "final_equity": 9939531.0,
+      "reasons": {
+        "stop_loss": 6,
+        "daily_liquidation": 14,
+        "time_profit": 4,
+        "take_profit": 4,
+        "time_stop": 15,
+        "trailing_stop": 4,
+        "breakeven_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "당일 상승률 상한 해제": {
+      "trades": 34,
+      "wins": 19,
+      "losses": 15,
+      "win_rate": 55.88,
+      "avg_win": 13567.0,
+      "avg_loss": -15512.0,
+      "payoff": 0.875,
+      "profit_factor": 1.108,
+      "mdd_pct": 0.95,
+      "net_return_pct": 0.25,
+      "avg_ret_pct": 0.112,
+      "avg_gross_pct": 0.544,
+      "avg_cost_drag_pct": 0.432,
+      "expectancy": 738.0,
+      "max_consec_loss": 4,
+      "avg_hold_min": 138.7,
+      "final_equity": 10025092.0,
+      "reasons": {
+        "take_profit": 4,
+        "stop_loss": 3,
+        "time_stop": 13,
+        "daily_liquidation": 8,
+        "trailing_stop": 2,
+        "time_profit": 3,
+        "breakeven_stop": 1
+      }
+    },
+    "종가 위치 필터 해제": {
+      "trades": 32,
+      "wins": 19,
+      "losses": 13,
+      "win_rate": 59.38,
+      "avg_win": 14531.0,
+      "avg_loss": -15091.0,
+      "payoff": 0.963,
+      "profit_factor": 1.407,
+      "mdd_pct": 0.43,
+      "net_return_pct": 0.8,
+      "avg_ret_pct": 0.295,
+      "avg_gross_pct": 0.727,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 2497.0,
+      "max_consec_loss": 3,
+      "avg_hold_min": 132.2,
+      "final_equity": 10079919.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 2,
+        "daily_liquidation": 8,
+        "trailing_stop": 4,
+        "time_stop": 11,
+        "take_profit": 4,
+        "gap_stop": 1
+      }
+    },
+    "종목 MA20 추세 필터 해제": {
+      "trades": 43,
+      "wins": 19,
+      "losses": 24,
+      "win_rate": 44.19,
+      "avg_win": 17107.0,
+      "avg_loss": -10955.0,
+      "payoff": 1.562,
+      "profit_factor": 1.236,
+      "mdd_pct": 0.6,
+      "net_return_pct": 0.62,
+      "avg_ret_pct": 0.237,
+      "avg_gross_pct": 0.67,
+      "avg_cost_drag_pct": 0.432,
+      "expectancy": 1444.0,
+      "max_consec_loss": 4,
+      "avg_hold_min": 138.3,
+      "final_equity": 10062105.0,
+      "reasons": {
+        "time_stop": 16,
+        "time_profit": 4,
+        "stop_loss": 2,
+        "daily_liquidation": 12,
+        "trailing_stop": 4,
+        "take_profit": 3,
+        "breakeven_stop": 1,
+        "gap_stop": 1
+      }
+    },
+    "변동성 역가중 해제": {
+      "trades": 28,
+      "wins": 17,
+      "losses": 11,
+      "win_rate": 60.71,
+      "avg_win": 26303.0,
+      "avg_loss": -21220.0,
+      "payoff": 1.24,
+      "profit_factor": 1.916,
+      "mdd_pct": 0.62,
+      "net_return_pct": 2.14,
+      "avg_ret_pct": 0.412,
+      "avg_gross_pct": 0.845,
+      "avg_cost_drag_pct": 0.433,
+      "expectancy": 7633.0,
+      "max_consec_loss": 2,
+      "avg_hold_min": 135.0,
+      "final_equity": 10213732.0,
+      "reasons": {
+        "time_profit": 2,
+        "stop_loss": 1,
+        "daily_liquidation": 7,
+        "trailing_stop": 3,
+        "time_stop": 10,
+        "breakeven_stop": 1,
+        "take_profit": 3,
+        "gap_stop": 1
+      }
+    }
+  }
+}

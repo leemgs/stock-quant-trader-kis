@@ -75,7 +75,10 @@ def load_config() -> dict:
             "limit_up_overnight": os.getenv('EXTREME_GROWTH_LIMIT_UP', 'true').lower() == 'true',
             "kelly_criterion": os.getenv('EXTREME_GROWTH_KELLY', 'true').lower() == 'true',
             # 스마트 모멘텀 진입 전략 파라미터
-            "buy_start_time": os.getenv('EXTREME_GROWTH_BUY_START_TIME', '09:15:00'),
+            # 고도화 기본값: 장초반 45분(09:00~10:00)의 가짜 돌파·휩쏘는 회피하고
+            # 10:00~14:00 사이에만 신규 진입한다.
+            "buy_start_time": os.getenv('EXTREME_GROWTH_BUY_START_TIME', '10:00:00'),
+            "buy_end_time": os.getenv('EXTREME_GROWTH_BUY_END_TIME', '14:00:00'),
             "breakout_threshold": float(os.getenv('EXTREME_GROWTH_BREAKOUT_THRESHOLD', '0.015')),
             "max_breakout_threshold": float(os.getenv('EXTREME_GROWTH_MAX_BREAKOUT_THRESHOLD', '0.07')),
             "momentum_ticks": int(os.getenv('EXTREME_GROWTH_MOMENTUM_TICKS', '3')),
@@ -93,6 +96,41 @@ def load_config() -> dict:
             "round_trip_cost": float(os.getenv('EXTREME_GROWTH_ROUND_TRIP_COST', '0.005')),
             # 단타 원칙: 장 마감 시 손익과 무관하게 전량 청산 (오버나잇 갭 리스크 제거)
             "force_daily_liquidation": os.getenv('EXTREME_GROWTH_FORCE_DAILY_LIQUIDATION', 'true').lower() == 'true',
+            # ── 단기 승률·수익률 고도화(Enhanced) 파라미터 ─────────────────────
+            "enhanced_enable": os.getenv('EXTREME_GROWTH_ENHANCED_ENABLE', 'true').lower() == 'true',
+            # 거래비용 모델 (2026 국내 주식: 수수료 0.015%, 매도 거래세 0.20%, 슬리피지 0.10%)
+            "commission_rate": float(os.getenv('EXTREME_GROWTH_COMMISSION_RATE', '0.00015')),
+            "sell_tax_rate": float(os.getenv('EXTREME_GROWTH_SELL_TAX_RATE', '0.0020')),
+            "slippage_rate": float(os.getenv('EXTREME_GROWTH_SLIPPAGE_RATE', '0.0010')),
+            # ATR 기반 동적 손절·목표 익절
+            "atr_stop_mult": float(os.getenv('EXTREME_GROWTH_ATR_STOP_MULT', '0.45')),
+            "min_stop_loss": float(os.getenv('EXTREME_GROWTH_MIN_STOP_LOSS', '0.008')),
+            "max_stop_loss": float(os.getenv('EXTREME_GROWTH_MAX_STOP_LOSS', '0.03')),
+            "risk_reward_ratio": float(os.getenv('EXTREME_GROWTH_RISK_REWARD_RATIO', '1.5')),
+            "min_net_margin": float(os.getenv('EXTREME_GROWTH_MIN_NET_MARGIN', '0.005')),
+            # ATR 연동 트레일링 스탑·본전 스탑
+            "trail_activation_atr_mult": float(os.getenv('EXTREME_GROWTH_TRAIL_ACTIVATION_ATR_MULT', '0.5')),
+            "trail_atr_mult": float(os.getenv('EXTREME_GROWTH_TRAIL_ATR_MULT', '0.25')),
+            "breakeven_after_r": float(os.getenv('EXTREME_GROWTH_BREAKEVEN_AFTER_R', '1.0')),
+            # 시간 손절(횡보 청산): 기본 180분
+            "time_stop_minutes": int(os.getenv('EXTREME_GROWTH_TIME_STOP_MINUTES', '180')),
+            # 진입 품질 필터
+            "min_vwap_extension": float(os.getenv('EXTREME_GROWTH_MIN_VWAP_EXTENSION', '0.008')),
+            "max_vwap_extension": float(os.getenv('EXTREME_GROWTH_MAX_VWAP_EXTENSION', '0.025')),
+            "min_volume_surge": float(os.getenv('EXTREME_GROWTH_MIN_VOLUME_SURGE', '0.8')),
+            "max_volume_surge": float(os.getenv('EXTREME_GROWTH_MAX_VOLUME_SURGE', '1.5')),
+            "max_day_return": float(os.getenv('EXTREME_GROWTH_MAX_DAY_RETURN', '0.05')),
+            "min_bar_close_position": float(os.getenv('EXTREME_GROWTH_MIN_BAR_CLOSE_POSITION', '0.8')),
+            "stock_trend_ma_window": int(os.getenv('EXTREME_GROWTH_STOCK_TREND_MA_WINDOW', '20')),
+            # 리스크 가드(쿨다운·서킷브레이커·변동성 역가중 사이징)
+            "max_consecutive_losses": int(os.getenv('EXTREME_GROWTH_MAX_CONSECUTIVE_LOSSES', '2')),
+            "daily_loss_limit": float(os.getenv('EXTREME_GROWTH_DAILY_LOSS_LIMIT', '0.03')),
+            "max_trades_per_day": int(os.getenv('EXTREME_GROWTH_MAX_TRADES_PER_DAY', '3')),
+            "loss_cooldown_minutes": int(os.getenv('EXTREME_GROWTH_LOSS_COOLDOWN_MINUTES', '60')),
+            "stop_loss_cooldown_minutes": int(os.getenv('EXTREME_GROWTH_STOP_LOSS_COOLDOWN_MINUTES', '1440')),
+            "volatility_target_atr": float(os.getenv('EXTREME_GROWTH_VOLATILITY_TARGET_ATR', '0.03')),
+            "volatility_scale_floor": float(os.getenv('EXTREME_GROWTH_VOLATILITY_SCALE_FLOOR', '0.35')),
+            "regime_neutral_scale": float(os.getenv('EXTREME_GROWTH_REGIME_NEUTRAL_SCALE', '0.5')),
         },
         # 시장 국면(상승/중립/하락) 필터 — 한국·미국 시장이 상승세일 때만 신규 매수 허용
         "market_regime": {

@@ -38,5 +38,35 @@
 | **`MARKET_REGIME_COUNTRY_POLICY`** | 선택 | `any` | 국가 간 종합 방식 | `any`: 한·미 중 한 나라라도 하락이면 매수 차단(자본 보존 우선) / `all`: 양국 모두 하락일 때만 차단 |
 | **`MARKET_REGIME_ENTRY_MODE`** | 선택 | `bull_only` | 신규 매수 진입 조건 | `bull_only`: 양국 모두 상승세(BULL)일 때만 매수 / `not_bear`: 하락 국면만 아니면 중립장에서도 매수 |
 | **`EXTREME_GROWTH_FORCE_DAILY_LIQUIDATION`** | 선택 | `true` | 장 마감 시 전량 청산(단타 원칙) | `true`면 손익과 무관하게 당일 전량 청산해 오버나잇 갭 리스크 제거. `false`면 수익 포지션만 청산하고 손실 포지션은 익일로 넘김 |
+| **`EXTREME_GROWTH_BUY_START_TIME`** | 선택 | `10:00:00` | 신규 매수 진입 시작 시각 | 고도화 기본값. 장초반 1시간(장초반 휩쏘·가짜 돌파)은 진입하지 않는다 |
+| **`EXTREME_GROWTH_BUY_END_TIME`** | 선택 | `14:00:00` | 신규 매수 진입 마감 시각 | 장 마감(15:15) 전 청산할 여유를 남기기 위해 이 시각 이후 신규 진입을 중단한다 |
+| **`EXTREME_GROWTH_ENHANCED_ENABLE`** | 선택 | `true` | 고도화(Enhanced) 로직 사용 여부 | `false`면 기존 고정 손익절·기존 사이징·총손익 기록으로 되돌아간다 |
+| **`EXTREME_GROWTH_COMMISSION_RATE`** | 선택 | `0.00015` | 위탁 수수료율(매수·매도 각각) | 비용 인식 손익·손익분기 계산에 사용 |
+| **`EXTREME_GROWTH_SELL_TAX_RATE`** | 선택 | `0.0020` | 매도 증권거래세율 | 2026 국내 주식: KOSPI 0.05%+농특세 0.15% / KOSDAQ 0.20% |
+| **`EXTREME_GROWTH_SLIPPAGE_RATE`** | 선택 | `0.0010` | 편도 슬리피지 가정(보수적) | 시장가 주문 체결 오차 보수 가정 |
+| **`EXTREME_GROWTH_ATR_STOP_MULT`** | 선택 | `0.45` | ATR 동적 손절 배수 | 손절폭 = clamp(배수 × 일봉 ATR14%, 최소손절, 최대손절) |
+| **`EXTREME_GROWTH_MIN_STOP_LOSS`** | 선택 | `0.008` | ATR 손절 최소폭 | 저변동성 종목의 손절이 너무 좁아지지 않게 함 |
+| **`EXTREME_GROWTH_MAX_STOP_LOSS`** | 선택 | `0.03` | ATR 손절 최대폭 | 고변동성 종목의 손절 상한 |
+| **`EXTREME_GROWTH_RISK_REWARD_RATIO`** | 선택 | `1.5` | 손익비(=목표폭/손절폭) | 목표폭 = max(손익비×손절폭, 왕복비용+최소순마진), 상한 `TAKE_PROFIT` |
+| **`EXTREME_GROWTH_MIN_NET_MARGIN`** | 선택 | `0.005` | 목표 익절의 최소 순마진 | 비용 차감 후 최소 이 정도는 남는 가격을 목표로 한다 |
+| **`EXTREME_GROWTH_TRAIL_ACTIVATION_ATR_MULT`** | 선택 | `0.5` | 트레일링 활성화 배수(ATR%) | 고점이 진입가 대비 이 비율만큼 상승하면 트레일링 가동 (1~3% 클램프) |
+| **`EXTREME_GROWTH_TRAIL_ATR_MULT`** | 선택 | `0.25` | 트레일링 거리 배수(ATR%) | 고점 대비 이 비율 하락 시 청산 (0.6~2% 클램프), 기준선은 본전 이상 유지 |
+| **`EXTREME_GROWTH_BREAKEVEN_AFTER_R`** | 선택 | `1.0` | 본전 스탑 전환 R배수 | +1R 도달 시 손절선을 비용 회수 가격으로 상향 |
+| **`EXTREME_GROWTH_TIME_STOP_MINUTES`** | 선택 | `180` | 시간 손절(최대 보유 분) | 경과 시 순수익률이 1%(`TIMEOUT_PROFIT_THRESHOLD`) 미만이면 횡보로 보고 청산. 0이면 비활성 |
+| **`EXTREME_GROWTH_MIN_VWAP_EXTENSION`** | 선택 | `0.008` | VWAP 최소 괴리 | VWAP 바로 위(+0.8% 미만)의 힘없는 돌파를 배제 |
+| **`EXTREME_GROWTH_MAX_VWAP_EXTENSION`** | 선택 | `0.025` | VWAP 최대 괴리 | VWAP 대비 +2.5% 초과 과확장 추격 배제 |
+| **`EXTREME_GROWTH_MIN_VOLUME_SURGE`** | 선택 | `0.8` | 최소 거래량 급증비 | 직전 완성 5분봉 거래량 / 이전 봉 평균 (거래량 없는 돌파 배제) |
+| **`EXTREME_GROWTH_MAX_VOLUME_SURGE`** | 선택 | `1.5` | 최대 거래량 급증비 | 과도한 거래량 폭증(클라이맥스) 추격 배제 |
+| **`EXTREME_GROWTH_MAX_DAY_RETURN`** | 선택 | `0.05` | 전일 종가 대비 당일 상승률 상한 | 이미 당일 +5% 이상 오른 종목 추격 금지 |
+| **`EXTREME_GROWTH_MIN_BAR_CLOSE_POSITION`** | 선택 | `0.8` | 직전 5분봉 종가 위치 하한 | 봉 내 상단 20% 이상에서 마감(윗꼬리 약한 봉 배제) |
+| **`EXTREME_GROWTH_STOCK_TREND_MA_WINDOW`** | 선택 | `20` | 종목 일봉 추세 이평 기간 | 일봉 종가가 이 기간 이동평균 위일 때만 진입(0이면 비활성) |
+| **`EXTREME_GROWTH_MAX_CONSECUTIVE_LOSSES`** | 선택 | `2` | 연속손실 서킷브레이커 | 연속 N회 순손실이면 당일 신규 진입 중단 |
+| **`EXTREME_GROWTH_DAILY_LOSS_LIMIT`** | 선택 | `0.03` | 일일 최대 손실 한도 | 당일 시작 자본 대비 실현 순손실이 이 비율을 넘으면 당일 신규 진입 중단 |
+| **`EXTREME_GROWTH_MAX_TRADES_PER_DAY`** | 선택 | `3` | 일일 최대 거래횟수 | 초과 시 당일 신규 진입 중단 |
+| **`EXTREME_GROWTH_LOSS_COOLDOWN_MINUTES`** | 선택 | `60` | 일반 손실 쿨다운(분) | 손실 청산 후 해당 종목 재진입 금지 시간 |
+| **`EXTREME_GROWTH_STOP_LOSS_COOLDOWN_MINUTES`** | 선택 | `1440` | 손절 쿨다운(분, 기본 24시간) | 손절·트레일링 청산 직후 동일 종목 뇌동 재진입 방지 |
+| **`EXTREME_GROWTH_VOLATILITY_TARGET_ATR`** | 선택 | `0.03` | 변동성 역가중 목표 ATR | 포지션 배율 = clamp(목표ATR / 종목ATR%, 하한, 1.0). 0이면 비활성 |
+| **`EXTREME_GROWTH_VOLATILITY_SCALE_FLOOR`** | 선택 | `0.35` | 변동성 배율 하한 | 아무리 변동성이 커도 이 비율 밑으로는 줄이지 않는다(최소 1주는 유지) |
+| **`EXTREME_GROWTH_REGIME_NEUTRAL_SCALE`** | 선택 | `0.5` | 중립장 비중 배율 | `MARKET_REGIME_ENTRY_MODE=not_bear`일 때 NEUTRAL 국가가 있으면 이 배율로 축소 진입 |
 
 *참고: 전략 설정, 대상 종목, 미국 주식 유니버스 및 투자 금액 등 모든 설정은 `.env` 파일에서 수정합니다.*

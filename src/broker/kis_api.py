@@ -410,6 +410,8 @@ class KISBroker:
                             'change_pct': float(out.get('prdy_ctrt') or 0.0),
                             'volume': float(out.get('acml_vol') or 0.0),
                             'prev_volume': float(out.get('prdy_vol') or 0.0),
+                            # 누적거래대금(원). 세션 VWAP = 누적거래대금 / 누적거래량 계산에 사용
+                            'trade_value': float(out.get('acml_tr_pbmn') or 0.0),
                         }
                     except (TypeError, ValueError):
                         last_err = 'price parse error'
@@ -427,6 +429,63 @@ class KISBroker:
         """현재가(float) 반환. 실패 시 None (호출부에서 falsy 처리)."""
         quote = self.get_quote(code)
         return quote['price'] if quote else None
+
+    def get_daily_bars(self, code, days: int = 40):
+        """국내주식 일봉 OHLC 조회 (기간별시세 FHKST03010100). 실패 시 None.
+
+        일봉 ATR(변동성 기반 손절·포지션 사이징)과 20일 이동평균(종목 추세 필터)
+        계산에 사용한다. 반환: [{'date':'YYYYMMDD','open','high','low','close','volume'}, ...] (시간순).
+        모의투자/권한에 따라 조회가 불가할 수 있으므로 실패해도 예외를 던지지 않는다.
+        """
+        import datetime as _dt
+        try:
+            end = _dt.datetime.now()
+            start = end - _dt.timedelta(days=max(days * 2, 60))
+            url = f"{self.api.base_url}/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
+            headers = {
+                "content-type": "application/json",
+                "authorization": self.api.access_token,
+                "appKey": self.api.api_key,
+                "appSecret": self.api.api_secret,
+                "tr_id": "FHKST03010100",
+            }
+            params = {
+                "FID_COND_MRKT_DIV_CODE": "J",
+                "FID_INPUT_ISCD": code,
+                "FID_INPUT_DATE_1": start.strftime("%Y%m%d"),
+                "FID_INPUT_DATE_2": end.strftime("%Y%m%d"),
+                "FID_PERIOD_DIV_CODE": "D",
+                "FID_ORG_ADJ_PRC": "1",
+            }
+            _throttle()
+            resp = requests.get(url, headers=headers, params=params, timeout=10)
+            data = resp.json()
+            if not isinstance(data, dict) or data.get('rt_cd') != '0':
+                return None
+            rows = []
+            for item in (data.get('output2') or []):
+                try:
+                    d = str(item.get('stck_bsop_date') or '').strip()
+                    if len(d) != 8:
+                        continue
+                    rows.append({
+                        'date': d,
+                        'open': float(item.get('stck_oprc') or 0),
+                        'high': float(item.get('stck_hgpr') or 0),
+                        'low': float(item.get('stck_lwpr') or 0),
+                        'close': float(item.get('stck_clpr') or 0),
+                        'volume': float(item.get('acml_vol') or 0),
+                    })
+                except (TypeError, ValueError):
+                    continue
+            rows = [r for r in rows if r['close'] > 0]
+            if not rows:
+                return None
+            rows.sort(key=lambda r: r['date'])
+            return rows[-int(days):] if days else rows
+        except Exception as e:  # noqa: BLE001
+            logging.warning(f"⚠️ [{code}] 일봉 조회 실패: {e}")
+            return None
 
     def get_balance(self):
         """계좌 잔고 조회"""

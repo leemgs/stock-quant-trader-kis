@@ -1,11 +1,9 @@
 import sys
 import os
 import time
-from datetime import datetime, timezone, timedelta
 import pandas as pd
 
 import logging
-import holidays
 
 # src 디렉토리를 path에 추가하여 모듈 임포트 지원
 sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
@@ -17,6 +15,7 @@ from core.database import TradeDatabase
 from core.risk_manager import MarketRiskManager
 from core.macro_collector import MacroCollector
 from core.market_regime import MarketRegimeFilter
+from core.market_session import get_market_status, off_hours_key, off_hours_reason
 from strategies.volatility_breakout import VolatilityBreakout
 from strategies.mean_reversion import MeanReversion
 from strategies.trend_following import TrendFollowing
@@ -216,6 +215,7 @@ def main():
             entry_mode=regime_cfg.get('entry_mode', 'bull_only'),
         )
     bear_market_notified = False
+    off_hours_log_key = None
 
     # 5. 자동매매 메인 루프
     print("🔍 실시간 시장 감시 모드 진입 (Ubuntu Environment)")
@@ -223,35 +223,21 @@ def main():
     
     try:
         while True:
-            now = datetime.now()
-            # 현재 KST 기준으로 한국·미국 공휴일 및 거래 가능 여부 확인
-            kst = timezone(timedelta(hours=9))
-            today = datetime.now(kst).date()
-            kr_holidays = holidays.CountryHoliday('KR')
-            us_holidays = holidays.CountryHoliday('US')
-            is_kor_holiday = today in kr_holidays
-            is_us_holiday = today in us_holidays
-            # 한국 시장 트레이딩 가능 여부 (09:00~15:20 KST)
-            is_kor_trading = (not is_kor_holiday and now.weekday() < 5 and (
-                (now.hour == 8 and now.minute >= 50) or
-                (now.hour >= 9 and now.hour < 15) or
-                (now.hour == 15 and now.minute <= 20)
-            ))
-            # 미국 시장 트레이딩 가능 여부 (NY시간 09:30‑16:00 ET, KST와 변환)
-            us_tz = timezone(timedelta(hours=-4))  # EDT (UTC‑4) 현재 시점
-            now_us = datetime.now(us_tz)
-            # 거래시간: 09:30 ≤ now_us < 16:00 (정규장) 및 평일·공휴일 제외
-            is_us_trading = (
-                not is_us_holiday and
-                now_us.weekday() < 5 and
-                (now_us.hour > 9 or (now_us.hour == 9 and now_us.minute >= 30)) and
-                (now_us.hour < 16 or (now_us.hour == 16 and now_us.minute == 0))
-            )
+            # 대시보드와 같은 공용 판정 로직으로 한국(요일·KRX 휴장일·08:50~15:35 KST)과
+            # 미국(NYSE 휴장일·09:30~16:00 ET, 서머타임 자동 적용) 거래 가능 여부를 확인한다.
+            market_status = get_market_status()
+            is_kor_trading = market_status['kr']['bot_active']
+            is_us_trading = market_status['us']['is_open']
             # 어느 시장도 열려 있지 않다면 자동 매매 일시 정지
             if not (is_kor_trading or is_us_trading):
-                logging.info("📅 오늘은 한국·미국 모두 휴일이거나 거래 시간이 아닙니다. 자동매매를 일시 정지합니다.")
+                key = off_hours_key(market_status)
+                if off_hours_log_key != key:
+                    reason = off_hours_reason(market_status)
+                    logging.info(f"📅 [장외 대기] 현재 시각 {market_status['now_kst'].strftime('%Y-%m-%d %H:%M:%S')} KST는 {reason}입니다. 자동매매를 일시 정지합니다.")
+                    off_hours_log_key = key
                 time.sleep(300)
                 continue
+            off_hours_log_key = None
             # 활성화된 시장에 맞는 티커 리스트 구성
             active_universe = []
             if is_kor_trading:
@@ -294,7 +280,8 @@ def main():
             else:
                 logging.warning("⚠️ 글로벌 리스크 과다로 매매 일시 정지")
             # 한국 장 종료 후 대기 처리
-            if now.hour == 15 and now.minute > 30:
+            _now_kst = market_status['now_kst']
+            if _now_kst.hour == 15 and _now_kst.minute > 30:
                 print("💤 장 종료. 시스템을 대기 모드로 전환합니다.")
                 time.sleep(3600)
             time.sleep(10)  # API 호출 제한을 고려하여 주기 조정

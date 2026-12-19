@@ -3,7 +3,6 @@ import numpy as np
 import pandas as pd
 import time
 import logging
-import holidays
 from datetime import datetime, timezone, timedelta
 from .base_strategy import BaseStrategy
 from core.leverage_manager import DynamicLeverageManager
@@ -14,6 +13,8 @@ from core.risk_guard import RiskGuard
 from core.entry_filter import EnhancedEntryFilter
 from core.intraday_tape import IntradayTape
 from core.indicators import daily_atr_pct, sma
+from core.market_session import get_market_status, off_hours_key, off_hours_reason
+from core.portfolio import parse_kis_balance_response
 
 class ExtremeGrowthStrategy(BaseStrategy):
     """
@@ -26,6 +27,11 @@ class ExtremeGrowthStrategy(BaseStrategy):
         self.take_profit = config.get('trading', {}).get('take_profit', 0.05)  # 익절: 5%
         self.db = db
         self.positions = {} # 현재 보유 포지션 관리
+        # 잔고 동기화 시 KIS 응답에서 얻은 표시용 메타(종목명·현재가·평가손익)
+        # — 실제 매매 판단에는 쓰지 않고 대시보드 캐시(balance_cache.json)에만 기록한다.
+        self._holdings_meta = {}
+        # 장외 대기 로그 스팸 방지용 마지막 로그 상태 키(날짜+사유)
+        self._off_hours_log_key = None
 
         initial_capital = config.get('trading', {}).get('investment_budget', 10000)
         self.initial_capital = initial_capital
@@ -199,16 +205,73 @@ class ExtremeGrowthStrategy(BaseStrategy):
         # 폴백: initial_capital 사용
         return self.initial_capital
 
-    def save_balance_to_file(self, cash, total_assets):
-        """계좌 잔고 및 총자산 정보를 로컬 파일 캐시(data/balance_cache.json)에 저장 (대시보드와 공유)"""
+    def _build_positions_snapshot(self):
+        """대시보드 표시용 보유 포지션 스냅샷을 만든다.
+
+        실제 매매 상태(self.positions)는 건드리지 않는다. 봇이 아직 ATR 기반
+        청산 계획을 계산하지 않은 포지션(주말/장외 잔고 동기화 직후)은 표시용으로만
+        기본 손절·목표가를 계산해 함께 보여 준다.
+        """
+        snapshot = []
+        meta_map = self._holdings_meta if isinstance(getattr(self, '_holdings_meta', None), dict) else {}
+        for code, pos in (self.positions or {}).items():
+            try:
+                avg = float(pos.get('buy_price', 0) or 0)
+                qty = int(pos.get('qty', 0) or 0)
+                meta = meta_map.get(code, {}) or {}
+                cur = meta.get('current_price')
+                if cur is None:
+                    cur = pos.get('current_price')
+                eval_pnl = meta.get('eval_pnl')
+                if eval_pnl is None and cur is not None:
+                    eval_pnl = (cur - avg) * qty
+                eval_amount = meta.get('eval_amount')
+                if eval_amount is None:
+                    eval_amount = (cur if cur is not None else avg) * qty
+
+                target = pos.get('target_price')
+                stop = pos.get('stop_price')
+                plan_granularity = 'bot' if (target is not None or stop is not None) else 'default'
+                if target is None or stop is None:
+                    try:
+                        plan = self.exit_policy.plan_entry(avg, None)
+                        if target is None:
+                            target = plan.get('target_price')
+                        if stop is None:
+                            stop = plan.get('stop_price')
+                    except Exception:
+                        pass
+
+                snapshot.append({
+                    'code': code,
+                    'name': meta.get('name') or pos.get('name') or '',
+                    'qty': qty,
+                    'avg_price': int(round(avg)),
+                    'current_price': int(round(cur)) if cur is not None else None,
+                    'eval_pnl': int(round(eval_pnl)) if eval_pnl is not None else 0,
+                    'eval_amount': int(round(eval_amount)) if eval_amount is not None else 0,
+                    'target_price': int(round(target)) if target is not None else None,
+                    'stop_price': int(round(stop)) if stop is not None else None,
+                    'trail_stop': int(round(pos['trail_stop'])) if pos.get('trail_stop') is not None else None,
+                    'plan_granularity': plan_granularity,
+                })
+            except Exception as e:  # 표시용 스냅샷 실패가 잔고 저장 전체를 막지 않게 한다
+                logging.debug(f"[{code}] 포지션 스냅샷 생성 실패: {e}")
+        return snapshot
+
+    def save_balance_to_file(self, cash, total_assets, positions=None):
+        """계좌 잔고·총자산·보유 포지션을 로컬 파일 캐시(data/balance_cache.json)에 저장 (대시보드와 공유)"""
         try:
             import json
             import os
             os.makedirs("data", exist_ok=True)
+            if positions is None:
+                positions = self._build_positions_snapshot()
             data = {
                 "cash": cash,
                 "total_assets": total_assets,
-                "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")
+                "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "positions": positions,
             }
             with open("data/balance_cache.json", "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=4)
@@ -404,6 +467,13 @@ class ExtremeGrowthStrategy(BaseStrategy):
                             'is_margin': False  # 실제 계좌 잔고 동기화 시에는 기본값 현금(False)으로 간주
                         }
                 
+                # 대시보드 표시용 메타(종목명·현재가·평가손익)를 KIS 응답에서 함께 보관
+                parsed = parse_kis_balance_response(res)
+                if parsed and parsed.get('positions') is not None:
+                    self._holdings_meta = {
+                        p['code']: p for p in parsed['positions'] if p.get('code')
+                    }
+
                 # 대시보드 및 봇 내부 캐시 동기화를 위해 예수금 정보도 함께 저장
                 output2 = res.get('output2', [])
                 if output2 and len(output2) > 0:
@@ -727,6 +797,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
             # 트레일링 스탑 / 가격 이력 상태 정리
             self.trailing_high.pop(code, None)
             self.price_history.pop(code, None)
+            self._holdings_meta.pop(code, None)
 
             # 포지션 삭제
             del self.positions[code]
@@ -808,21 +879,25 @@ class ExtremeGrowthStrategy(BaseStrategy):
             current_time = now_kst.strftime("%H:%M:%S")
 
             # ── 한국 주식시장 영업일 및 거래 시간 검증 ───────────────────────
+            # 대시보드와 같은 공용 판정 로직(요일·KRX 휴장일·08:50~15:35)을 사용한다.
             today_date = now_kst.date()
-            kr_holidays = holidays.CountryHoliday('KR')
-            is_holiday = today_date in kr_holidays or now_kst.weekday() >= 5
-            
-            # 거래 가능 시간 설정 (08:50 ~ 15:35, 마감 정산 작업 여유 포함)
-            is_market_open = not is_holiday and (
-                (now_kst.hour == 8 and now_kst.minute >= 50) or
-                (9 <= now_kst.hour < 15) or
-                (now_kst.hour == 15 and now_kst.minute <= 35)
-            )
-            
+            market_status = get_market_status(now_kst)
+            is_market_open = market_status['kr']['bot_active']
+
             if not is_market_open:
-                logging.info(f"📅 [장외 대기] 현재 시각 {now_kst.strftime('%Y-%m-%d %H:%M:%S')} KST는 주말, 공휴일 또는 장외 시간입니다. 대기 모드로 진입합니다.")
+                # 장외 대기 중에는 같은 날 같은 사유(주말/공휴일/장외)로 로그를
+                # 매분 반복하지 않는다. 상태가 바뀔 때만 한 번 기록한다.
+                key = off_hours_key(market_status)
+                if getattr(self, '_off_hours_log_key', None) != key:
+                    reason = off_hours_reason(market_status)
+                    logging.info(
+                        f"📅 [장외 대기] 현재 시각 {now_kst.strftime('%Y-%m-%d %H:%M:%S')} KST는 "
+                        f"{reason}입니다. 장외 대기 모드로 전환합니다. "
+                        f"(같은 사유의 반복 로그는 생략합니다)")
+                    self._off_hours_log_key = key
                 time.sleep(60)
                 continue
+            self._off_hours_log_key = None
 
             # 0. 날짜가 변경되었을 때 일일 데이터 초기화 (다중 영업일 지원)
             if today_str != self.current_date:
@@ -1187,6 +1262,16 @@ class ExtremeGrowthStrategy(BaseStrategy):
                                     atr_pct = self._fallback_atr_pct(self.price_cache[code])
                                 new_position.update(self.exit_policy.plan_entry(current_price, atr_pct))
                             self.positions[code] = new_position
+                            # 대시보드 표시용 메타(다음 잔고 동기화 전까지 사용)
+                            self._holdings_meta[code] = {
+                                'code': code,
+                                'name': (self._holdings_meta.get(code, {}) or {}).get('name', ''),
+                                'qty': target_qty,
+                                'avg_price': current_price,
+                                'current_price': current_price,
+                                'eval_pnl': 0,
+                                'eval_amount': current_price * target_qty,
+                            }
                             if self.db:
                                 self.db.log_trade(code, "BUY", target_qty, current_price, profit=0)
                                 

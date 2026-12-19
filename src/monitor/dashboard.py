@@ -7,7 +7,6 @@ import sqlite3
 import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, timezone, timedelta
-import holidays
 from dotenv import load_dotenv
 
 # .env 파일 로드
@@ -16,12 +15,22 @@ load_dotenv(override=True)
 # sys.path 설정: src 폴더를 포함하여 analytics 등을 임포트 가능하도록 함
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
+from core.market_session import format_market_status_title, get_market_status
+from core.portfolio import (
+    compute_goal_progress,
+    normalize_positions,
+    parse_kis_balance_response,
+    summarize_positions,
+)
+
 # ── 페이지 설정 ────────────────────────────────────────────────────────────────
 st.set_page_config(
     page_title="QuantFlow · AI Stock Command Center",
     page_icon="📈",
     layout="wide",
-    initial_sidebar_state="expanded",
+    # auto: 데스크톱에서는 펼침, 모바일(작은 화면)에서는 접힌 상태로 시작해
+    # 본문을 가리지 않고 메뉴 버튼(☰)으로 열 수 있게 한다.
+    initial_sidebar_state="auto",
 )
 
 # 앱 전체 디자인 시스템. Streamlit의 동작은 유지하면서 카드, 내비게이션, 차트
@@ -126,7 +135,7 @@ st.markdown(
         .kpi-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:0 0 1.25rem; }
         .kpi-card { background:rgba(255,255,255,.92);border:1px solid rgba(226,232,240,.95);border-radius:16px;padding:1rem 1.05rem;box-shadow:0 6px 22px rgba(15,23,42,.045); }
         .kpi-label { color:var(--muted);font-size:.7rem;font-weight:700;letter-spacing:.035em;text-transform:uppercase; }
-        .kpi-value { color:var(--ink);font-size:1.35rem;font-weight:800;line-height:1.35;margin-top:.22rem; }
+        .kpi-value { color:var(--ink);font-size:1.35rem;font-weight:800;line-height:1.35;margin-top:.22rem;overflow-wrap:anywhere; }
         .kpi-note { color:#94a3b8;font-size:.67rem;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
         .section-heading { display:flex;align-items:center;gap:.85rem;margin:.25rem 0 1rem; }
         .section-icon { display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#dbeafe;font-size:1.15rem; }
@@ -137,13 +146,72 @@ st.markdown(
         .stButton > button, .stDownloadButton > button { border-radius:11px;border:1px solid #cbd5e1;font-weight:700;min-height:2.55rem; }
         .stButton > button:hover, .stDownloadButton > button:hover { border-color:var(--blue);color:var(--blue);box-shadow:0 6px 18px rgba(37,99,235,.12); }
         div[data-testid="stAlert"] { border-radius:14px; }
-        @media (max-width: 800px) {
-            section[data-testid="stSidebar"] { width: 15rem !important; min-width: 15rem !important; max-width: 85vw !important; }
-            .block-container { padding-top:1rem;padding-left:1rem;padding-right:1rem; }
-            .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-            .hero-meta { position:static;width:max-content;margin-top:1rem; }
+        /* 모바일에서도 표가 찌그러지지 않도록 가로 스크롤 컨테이너를 제공한다. */
+        .table-scroll { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+        .table-scroll table { min-width:520px; }
+        /* 보유 포지션: 모바일에서도 한눈에 읽히는 반응형 카드 그리드 */
+        .pos-summary { display:flex; flex-wrap:wrap; gap:.35rem .95rem; align-items:center; font-size:.82rem; color:#334155; margin:.15rem 0 .7rem; }
+        .pos-card-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:.65rem; }
+        .pos-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:13px; padding:.8rem .9rem; }
+        .pos-card-head { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; margin-bottom:.55rem; }
+        .pos-card-name { font-weight:800; color:#10213a; font-size:.95rem; }
+        .pos-card-code { color:#64748b; font-size:.72rem; font-weight:600; }
+        .pos-card-qty { font-size:.75rem; font-weight:800; color:#1d4ed8; background:#dbeafe; border-radius:999px; padding:.15rem .5rem; white-space:nowrap; }
+        .pos-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem .7rem; }
+        .pos-stat-label { color:#64748b; font-size:.66rem; font-weight:700; letter-spacing:.02em; }
+        .pos-stat-value { color:#10213a; font-size:.86rem; font-weight:700; margin-top:.05rem; }
+        .pos-card-foot { margin-top:.55rem; padding-top:.45rem; border-top:1px dashed #e2e8f0; font-size:.64rem; color:#94a3b8; }
+        @media (max-width: 768px) {
+            .block-container { padding-top:.85rem;padding-left:.8rem;padding-right:.8rem;padding-bottom:2rem; }
+            .hero-panel { padding:1.05rem 1.1rem;border-radius:16px;margin-bottom:.8rem; }
+            .hero-panel:after { width:150px;height:150px;right:-48px;top:-64px;border-width:26px; }
+            .hero-eyebrow { font-size:.6rem;letter-spacing:.1em;margin-bottom:.3rem; }
+            .hero-title { font-size:clamp(1.12rem, 5.2vw, 1.5rem); }
+            .hero-copy { font-size:.77rem;margin-top:.4rem; }
+            .hero-meta { position:static;width:max-content;max-width:100%;margin-top:.7rem;font-size:.66rem;padding:.32rem .6rem; }
+            .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;margin-bottom:.9rem; }
+            .kpi-card { padding:.72rem .75rem;border-radius:13px; }
+            .kpi-label { font-size:.6rem;letter-spacing:.02em; }
+            .kpi-value { font-size:clamp(1rem, 4.6vw, 1.25rem); }
+            .kpi-note { font-size:.6rem;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3; }
+            .section-heading { gap:.6rem;margin:.2rem 0 .75rem; }
+            .section-icon { width:36px;height:36px;border-radius:11px;font-size:1rem; }
+            .section-title { font-size:.98rem; }
+            .section-copy { font-size:.7rem; }
+            div[data-testid="stPlotlyChart"], div[data-testid="stDataFrame"], div[data-testid="stExpander"] { padding:.3rem;border-radius:13px; }
+            .stButton > button, .stDownloadButton > button { min-height:44px;font-size:.86rem;padding:.5rem .75rem; }
+            div[data-testid="stExpander"] summary { min-height:44px; }
+            .pos-card-grid { grid-template-columns:1fr; }
+            .pos-card { padding:.75rem .8rem; }
+            .pos-stat-value { font-size:.9rem; }
+            .table-scroll table { min-width:480px; }
+            section[data-testid="stSidebar"] { width:min(18rem, 86vw) !important; min-width:min(18rem, 86vw) !important; max-width:86vw !important; }
+            section[data-testid="stSidebarUserContent"] { padding-left:.8rem;padding-right:.8rem; }
+            section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap:.35rem; }
+            section[data-testid="stSidebar"] label[data-baseweb="radio"] { min-height:44px;padding:.5rem .6rem;display:flex;align-items:center; }
+            section[data-testid="stSidebar"] label[data-baseweb="radio"] p { font-size:.84rem; }
+            section[data-testid="stSidebar"] [data-testid="stSlider"] { padding-bottom:1rem; }
+            section[data-testid="stSidebar"] [data-baseweb="slider"] { min-height:44px; }
+            section[data-testid="stSidebar"] .sb-link { font-size:12.5px;padding:9px;min-height:44px;display:flex;align-items:center;justify-content:center; }
+            div[data-testid="collapsedControl"] { min-height:44px;min-width:44px;padding:.3rem; }
+            div[data-testid="collapsedControl"] button { min-height:44px;min-width:44px; }
+            header[data-testid="stHeader"] { min-height:3rem; }
+            .brand-block { padding-bottom:.55rem; }
+            .brand-mark { font-size:1.05rem; }
+            .brand-caption { font-size:.6rem; }
         }
-        @media (max-width: 480px) { .kpi-grid { grid-template-columns:1fr; } }
+        @media (max-width: 480px) {
+            .block-container { padding-left:.6rem;padding-right:.6rem; }
+            .kpi-grid { gap:.45rem; }
+            .kpi-card { padding:.65rem .68rem; }
+            .kpi-value { font-size:1.02rem; }
+            .hero-title { font-size:1.1rem; }
+            .hero-copy { display:none; }
+            .pos-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+            .stButton > button, .stDownloadButton > button { width:100%; }
+            .table-scroll table { min-width:440px; }
+        }
+        @media (max-width: 360px) { .kpi-grid { grid-template-columns:1fr; } }
     </style>
     """,
     unsafe_allow_html=True
@@ -165,37 +233,39 @@ MENU_ITEMS = [
 
 # 거래 시간 안내 표 (사이드바 대신 '수익 도전 현황' 섹션의 expander에서 사용)
 MARKET_HOURS_TABLE_HTML = """
+<div class="table-scroll">
 <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:5px;border:1px solid #e0e0e0;border-radius:6px;">
   <thead>
     <tr style="border-bottom:2px solid #e0e0e0;background-color:#f8f9fa;">
-      <th style="text-align:left;padding:6px;font-weight:bold;color:#333;">구분</th>
-      <th style="text-align:center;padding:6px;font-weight:bold;color:#03256C;">한국</th>
-      <th style="text-align:center;padding:6px;font-weight:bold;color:#a53535;">미국</th>
+      <th style="text-align:left;padding:6px;font-weight:bold;color:#333;">구분 (KST 기준)</th>
+      <th style="text-align:center;padding:6px;font-weight:bold;color:#03256C;">한국 (KRX)</th>
+      <th style="text-align:center;padding:6px;font-weight:bold;color:#a53535;">미국 (NYSE)</th>
     </tr>
   </thead>
   <tbody>
     <tr style="border-bottom:1px solid #eee;">
       <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">운영 요일</td>
-      <td style="text-align:center;padding:6px;color:#333;">월 ~ 금<br><span style="font-size:11px;color:#888;">(공휴일 제외)</span></td>
-      <td style="text-align:center;padding:6px;color:#333;">월 ~ 금<br><span style="font-size:11px;color:#888;">(공휴일 제외)</span></td>
+      <td style="text-align:center;padding:6px;color:#333;">월 ~ 금<br><span style="font-size:11px;color:#888;">(주말·KRX 휴장일 제외)</span></td>
+      <td style="text-align:center;padding:6px;color:#333;">월 ~ 금<br><span style="font-size:11px;color:#888;">(주말·NYSE 휴장일 제외)</span></td>
     </tr>
     <tr style="border-bottom:1px solid #eee;">
-      <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">개장 준비</td>
-      <td style="text-align:center;padding:6px;color:#333;">08:50 ~ 09:00</td>
-      <td style="text-align:center;padding:6px;color:#333;">22:30 ~ 23:30</td>
+      <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">정규장</td>
+      <td style="text-align:center;padding:6px;color:#2e7d32;font-weight:bold;">09:00 ~ 15:30</td>
+      <td style="text-align:center;padding:6px;color:#c62828;font-weight:bold;">23:30 ~ 06:00<br><span style="font-size:11px;font-weight:normal;color:#c62828;">표준시 (서머타임: 22:30 ~ 05:00)</span></td>
     </tr>
     <tr style="border-bottom:1px solid #eee;">
-      <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">자동 매매</td>
-      <td style="text-align:center;padding:6px;color:#2e7d32;font-weight:bold;">09:00 ~ 15:15</td>
-      <td style="text-align:center;padding:6px;color:#c62828;font-weight:bold;">23:30 ~ 05:00</td>
+      <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">자동매매 봇</td>
+      <td style="text-align:center;padding:6px;color:#2e7d32;font-weight:bold;">08:50 ~ 15:35<br><span style="font-size:11px;font-weight:normal;color:#2e7d32;">신규 매수 10:00 ~ 14:00</span></td>
+      <td style="text-align:center;padding:6px;color:#777;">국내 단타(Extreme Growth) 모드에서는 미사용</td>
     </tr>
     <tr>
       <td style="padding:6px;font-weight:bold;color:#555;background-color:#fafafa;">강제 청산</td>
-      <td style="text-align:center;padding:6px;color:#e53935;font-weight:bold;">15:15<br><span style="font-size:11px;font-weight:normal;color:#e53935;">(미수 방지)</span></td>
+      <td style="text-align:center;padding:6px;color:#e53935;font-weight:bold;">15:15 이후<br><span style="font-size:11px;font-weight:normal;color:#e53935;">(미수 방지·당일 전량 청산)</span></td>
       <td style="text-align:center;padding:6px;color:#777;">-</td>
     </tr>
   </tbody>
 </table>
+</div>
 """
 
 def _get_query_param(key, default=None):
@@ -215,14 +285,22 @@ def _get_query_param(key, default=None):
     return default
 
 def _set_query_param(key, value):
-    """Streamlit 버전에 무관하게 쿼리 파라미터 값을 설정한다."""
+    """Streamlit 버전에 무관하게 쿼리 파라미터 값을 설정한다.
+
+    Streamlit < 1.30의 experimental_set_query_params는 전달한 값으로 전체
+    쿼리 문자열을 교체하므로, view를 저장할 때 refresh 값이 지워지고
+    그 반대도 마찬가지였다. 기존 파라미터를 보존하며 하나만 갱신한다.
+    """
+    value = str(value)
     try:  # Streamlit >= 1.30
         st.query_params[key] = value
         return
     except Exception:
         pass
     try:  # Streamlit < 1.30
-        st.experimental_set_query_params(**{key: value})
+        params = st.experimental_get_query_params()
+        params[key] = [value]
+        st.experimental_set_query_params(**params)
     except Exception:
         pass
 
@@ -392,44 +470,82 @@ def _fetch_index_yfinance(symbol: str):
         return [float(c) for c in closes.tolist()]
     raise ValueError("yfinance 종가 데이터 부족")
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def _fetch_index_closes_cached(symbol: str):
+    """지수 일봉 종가를 1시간 동안 캐시한다.
+
+    Streamlit은 30초 자동 새로고침마다 스크립트를 다시 실행하므로, 캐시가 없으면
+    매번 야후 파이낸스에 4개 지수를 다시 요청해 레이트리밋에 걸리기 쉽다.
+    직접 차트 API 조회가 실패할 때만 yfinance로 폴백한다.
+    """
+    try:
+        return _fetch_index_closes(symbol)
+    except Exception:
+        return _fetch_index_yfinance(symbol)
+
+def _load_regime_fallback():
+    """GitHub Actions가 주기적으로 갱신하는 docs/data/market_regime.json을
+    조회 실패 시 폴백 데이터로 읽는다. (심볼 -> 행, 기준시각) 반환."""
+    import json
+    path = os.path.join("docs", "data", "market_regime.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        rows = {}
+        for row in data.get("indices", []):
+            if row.get("ok") and row.get("symbol"):
+                rows[row["symbol"]] = row
+        as_of = data.get("generated_at_kst") or data.get("generated_at_utc")
+        return rows, as_of
+    except Exception:
+        return {}, None
+
 def get_market_regime(ma_window: int = 200, force: bool = False):
     """주요 글로벌 지수의 200일선 대비 등락률로 상승장/하락장을 판정한다.
 
-    반환: [{flag, name, symbol, price, ma, diff_pct, is_bull, ok, stale, error}, ...]
-    - 성공값은 _MARKET_REGIME_GOOD_TTL초 동안 캐시(정상값만 저장).
-    - 조회 실패 시 직전 정상값이 있으면 재사용(stale=True)하고, 없으면 ok=False.
-    - force=True면 캐시를 무시하고 강제 재조회.
+    반환: [{flag, name, symbol, price, ma, diff_pct, is_bull, ok, stale,
+            error, as_of}, ...]
+    - 지수 조회는 1시간 캐시(정상값만). force=True면 캐시를 비우고 재조회.
+    - 조회 실패 시 직전 정상값 → docs/data/market_regime.json 순으로 재사용(stale=True).
     """
     import time as _time
     results = []
     now = _time.time()
+    kst_tz = timezone(timedelta(hours=9))
+    now_label = datetime.now(kst_tz).strftime("%m-%d %H:%M") + " KST"
+    if force:
+        try:
+            _fetch_index_closes_cached.clear()
+        except Exception:
+            pass
+    fallback_rows, fallback_as_of = _load_regime_fallback()
+
     for item in MARKET_REGIME_INDICES:
         symbol = item["symbol"]
         row = {**item, "price": None, "ma": None, "diff_pct": None,
-               "is_bull": None, "ok": False, "stale": False, "error": None}
+               "is_bull": None, "ok": False, "stale": False, "error": None,
+               "as_of": None}
 
         cached = _MARKET_REGIME_CACHE.get(symbol)
         # 신선한 정상 캐시가 있으면 그대로 사용
         if not force and cached and now - cached["time"] < _MARKET_REGIME_GOOD_TTL:
             row.update({k: cached[k] for k in ("price", "ma", "diff_pct", "is_bull")})
             row["ok"] = True
+            row["as_of"] = cached.get("as_of")
             results.append(row)
             continue
 
         try:
-            try:
-                closes = _fetch_index_closes(symbol)
-            except Exception:
-                # 직접 호출 실패 시 yfinance로 폴백
-                closes = _fetch_index_yfinance(symbol)
+            closes = _fetch_index_closes_cached(symbol)
             price = float(closes[-1])
             window = min(ma_window, len(closes))
             ma = float(sum(closes[-window:]) / window)
             diff_pct = ((price - ma) / ma * 100) if ma else 0.0
             payload = {"price": price, "ma": ma, "diff_pct": diff_pct, "is_bull": price >= ma}
-            _MARKET_REGIME_CACHE[symbol] = {**payload, "time": now}
+            _MARKET_REGIME_CACHE[symbol] = {**payload, "time": now, "as_of": now_label}
             row.update(payload)
             row["ok"] = True
+            row["as_of"] = now_label
         except Exception as e:
             err = str(e)[:120]
             print(f"Market regime fetch error ({symbol}): {e}")
@@ -437,6 +553,18 @@ def get_market_regime(ma_window: int = 200, force: bool = False):
                 row.update({k: cached[k] for k in ("price", "ma", "diff_pct", "is_bull")})
                 row["ok"] = True
                 row["stale"] = True
+                row["as_of"] = cached.get("as_of")
+            elif symbol in fallback_rows:
+                fb = fallback_rows[symbol]
+                row.update({
+                    "price": float(fb.get("price")),
+                    "ma": float(fb.get("ma")),
+                    "diff_pct": float(fb.get("diff_pct")),
+                    "is_bull": bool(fb.get("is_bull")),
+                })
+                row["ok"] = True
+                row["stale"] = True
+                row["as_of"] = fallback_as_of
             else:
                 row["error"] = err
         results.append(row)
@@ -444,6 +572,7 @@ def get_market_regime(ma_window: int = 200, force: bool = False):
 
 def render_market_regime_table(regimes):
     """시장 국면 표를 HTML로 렌더링."""
+    import html as _html
     rows_html = ""
     for r in regimes:
         if r["ok"]:
@@ -456,52 +585,75 @@ def render_market_regime_table(regimes):
                 diff_color = "#e53935"
                 sign = "+" if r["diff_pct"] >= 0 else "−"
             price_str = f"{r['price']:,.2f}"
+            ma_str = f"{r['ma']:,.2f}" if r.get("ma") is not None else "-"
             diff_str = f"{sign}{abs(r['diff_pct']):.2f}%"
             diff_cell = f"<span style='color:{diff_color};font-weight:bold;'>{diff_str}</span>"
             if r.get("stale"):
-                state_html += " <span style='font-size:10px;color:#f9a825;'>(이전값)</span>"
+                as_of = _html.escape(str(r.get("as_of") or ""))
+                state_html += (f" <span style='font-size:10px;color:#f9a825;'"
+                               f" title='기준: {as_of}'>(이전값)</span>")
         else:
-            err = r.get("error")
+            err = _html.escape(str(r.get("error") or ""))
             tip = f" title='{err}'" if err else ""
             state_html = f"<span style='color:#888;'{tip}>⚪ 조회 실패</span>"
             price_str = "-"
+            ma_str = "-"
             diff_cell = "<span style='color:#888;'>-</span>"
         rows_html += (
             "<tr style='border-bottom:1px solid #eee;'>"
-            f"<td style='padding:8px 12px;font-weight:600;color:#333;'>{r['flag']} {r['name']}</td>"
-            f"<td style='padding:8px 12px;text-align:center;'>{state_html}</td>"
-            f"<td style='padding:8px 12px;text-align:right;color:#333;'>{price_str}</td>"
-            f"<td style='padding:8px 12px;text-align:right;'>{diff_cell}</td>"
+            f"<td style='padding:8px 10px;font-weight:600;color:#333;'>{r['flag']} {r['name']}</td>"
+            f"<td style='padding:8px 10px;text-align:center;'>{state_html}</td>"
+            f"<td style='padding:8px 10px;text-align:right;color:#333;'>{price_str}</td>"
+            f"<td style='padding:8px 10px;text-align:right;color:#64748b;'>{ma_str}</td>"
+            f"<td style='padding:8px 10px;text-align:right;'>{diff_cell}</td>"
             "</tr>"
         )
+
+    fresh_labels = sorted({r.get("as_of") for r in regimes if r.get("ok") and not r.get("stale") and r.get("as_of")})
+    stale_labels = sorted({r.get("as_of") for r in regimes if r.get("ok") and r.get("stale") and r.get("as_of")})
+    as_of_bits = []
+    if fresh_labels:
+        as_of_bits.append(f"기준 시각 {fresh_labels[-1]}")
+    if stale_labels:
+        as_of_bits.append("이전값 " + ", ".join(stale_labels))
+    as_of_str = " · ".join(as_of_bits)
 
     # 전부 실패한 경우 안내 문구
     all_failed = all((not r["ok"]) for r in regimes)
     footer = ""
     if all_failed:
-        footer = (
+        footer += (
             "<div style='font-size:12px;color:#e57373;margin-top:10px;'>"
             "⚠️ 지수 데이터를 가져오지 못했습니다. 서버의 인터넷 연결(야후 파이낸스 접근)을 확인하고 "
             "'🔄 시장 국면 새로고침' 버튼을 눌러 다시 시도해 주세요.</div>"
         )
+    footer += (
+        "<div style='font-size:11px;color:#94a3b8;margin-top:10px;line-height:1.45;'>"
+        "ℹ️ 이 표는 주요 지수의 장기 추세(200일 이동평균선)를 보여주는 참고 지표입니다. "
+        "자동매매 봇의 단기 국면 필터(20일선·당일 급락 기준)와는 판정 기준이 다릅니다.</div>"
+    )
     return f"""
-<div style="background-color:#ffffff;border:1px solid #e0e0e0;border-radius:10px;padding:16px 18px;margin-bottom:20px;box-shadow:0 4px 6px rgba(0,0,0,0.05);">
-  <div style="font-size:17px;font-weight:bold;color:#03256C;margin-bottom:12px;">
+<div style="background-color:#ffffff;border:1px solid #e0e0e0;border-radius:10px;padding:14px 14px;margin-bottom:16px;box-shadow:0 4px 6px rgba(0,0,0,0.05);">
+  <div style="font-size:16px;font-weight:bold;color:#03256C;margin-bottom:4px;">
     🌐 시장 국면 <span style="font-size:12px;color:#888;font-weight:normal;">(지수 200일선 기준)</span>
   </div>
-  <table style="width:100%;border-collapse:collapse;font-size:14px;">
+  <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">{as_of_str or ''}</div>
+  <div class="table-scroll">
+  <table style="width:100%;border-collapse:collapse;font-size:13px;">
     <thead>
       <tr style="border-bottom:2px solid #e0e0e0;background-color:#f8f9fa;">
-        <th style="text-align:left;padding:8px 12px;color:#555;">시장</th>
-        <th style="text-align:center;padding:8px 12px;color:#555;">상태</th>
-        <th style="text-align:right;padding:8px 12px;color:#555;">지수</th>
-        <th style="text-align:right;padding:8px 12px;color:#555;">200일선 대비</th>
+        <th style="text-align:left;padding:8px 10px;color:#555;">시장</th>
+        <th style="text-align:center;padding:8px 10px;color:#555;">상태</th>
+        <th style="text-align:right;padding:8px 10px;color:#555;">지수</th>
+        <th style="text-align:right;padding:8px 10px;color:#555;">200일선</th>
+        <th style="text-align:right;padding:8px 10px;color:#555;">200일선 대비</th>
       </tr>
     </thead>
     <tbody>
       {rows_html}
     </tbody>
   </table>
+  </div>
   {footer}
 </div>
 """
@@ -512,13 +664,15 @@ def get_data(_db_path: str):
     """DB에서 거래 내역을 조회한다. 캐시 적용으로 매 rerun 시 DB 연결을 방지."""
     try:
         conn = sqlite3.connect(_db_path)
-        # 최근 500건만 로드하여 메모리 절약
-        df = pd.read_sql(
-            "SELECT * FROM trades ORDER BY timestamp DESC LIMIT 500",
-            conn
-        )
-        conn.close()
-        return df
+        try:
+            # 최근 500건만 로드하여 메모리 절약
+            df = pd.read_sql(
+                "SELECT * FROM trades ORDER BY timestamp DESC LIMIT 500",
+                conn
+            )
+            return df
+        finally:
+            conn.close()
     except Exception:
         return pd.DataFrame()
 
@@ -570,32 +724,38 @@ def get_account_balance():
                'unconfigured' API 키 미설정
       as_of  : stale일 때 그 값의 기준 시각
       reason : 사용자에게 보여줄 짧은 실패 사유
+      positions : 보유 포지션 목록(정규화됨). 알 수 없으면 None
+      updated_at : 값이 기록된 시각 문자열
     """
     import json
     cache_file = "data/balance_cache.json"
 
     # 1. 로컬 캐시 파일 조회 — 신선하면 그대로 쓰고, 오래됐어도 폴백용으로 들고 간다.
-    cached, cached_at = None, None
+    cached, cached_at, cached_positions = None, None, None
     if os.path.exists(cache_file):
         try:
             with open(cache_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             cached_at = datetime.strptime(data.get("updated_at"), "%Y-%m-%d %H:%M:%S")
             cached = {'cash': int(data['cash']), 'total_assets': int(data['total_assets'])}
+            cached_positions = normalize_positions(data.get('positions'))
             if (datetime.now() - cached_at).total_seconds() < 120:
-                return {**cached, 'status': 'live', 'as_of': None, 'reason': ''}
+                return {**cached, 'positions': cached_positions, 'status': 'live',
+                        'as_of': None, 'reason': '',
+                        'updated_at': data.get('updated_at')}
         except Exception:
-            cached, cached_at = None, None
+            cached, cached_at, cached_positions = None, None, None
 
     def _fallback(detail):
         """API 실패 시: 캐시가 있으면 '오래된 값'으로라도 보여주는 편이 낫다."""
         reason = _short_balance_error(detail)
         print(f"Error fetching account balance: {detail}")
         if cached:
-            return {**cached, 'status': 'stale',
-                    'as_of': cached_at.strftime("%m-%d %H:%M"), 'reason': reason}
-        return {'cash': None, 'total_assets': None, 'status': 'error',
-                'as_of': None, 'reason': reason}
+            return {**cached, 'positions': cached_positions, 'status': 'stale',
+                    'as_of': cached_at.strftime("%m-%d %H:%M"), 'reason': reason,
+                    'updated_at': cached_at.strftime("%Y-%m-%d %H:%M:%S")}
+        return {'cash': None, 'total_assets': None, 'positions': None, 'status': 'error',
+                'as_of': None, 'reason': reason, 'updated_at': None}
 
     # 2. 캐시가 없거나 오래되었으면 KIS API 직접 호출
     try:
@@ -607,29 +767,46 @@ def get_account_balance():
             os.getenv('KIS_VIRTUAL_TRADING', 'true').lower() == 'true'
         )
         if broker is None:
-            return {'cash': None, 'total_assets': None, 'status': 'unconfigured',
-                    'as_of': None, 'reason': 'KIS 앱키·시크릿이 설정되지 않았습니다'}
+            return {'cash': None, 'total_assets': None, 'positions': None,
+                    'status': 'unconfigured', 'as_of': None,
+                    'reason': 'KIS 앱키·시크릿이 설정되지 않았습니다', 'updated_at': None}
         res = broker.api.fetch_balance()
+        parsed = parse_kis_balance_response(res)
+        if parsed and parsed.get('total_assets') is not None and parsed.get('cash') is not None:
+            cash = parsed['cash']
+            total_assets = parsed['total_assets']
+            positions = normalize_positions(parsed['positions']) or []
+            updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            # KIS 잔고 응답에는 봇의 청산 계획(목표가·손절가)이 없으므로,
+            # 직전 캐시에 같은 종목의 계획이 있으면 유지한다(대시보드가 덮어쓰지 않게).
+            prev_plan = {p['code']: p for p in (cached_positions or []) if p.get('code')}
+            for pos in positions:
+                old = prev_plan.get(pos['code'])
+                if not old:
+                    continue
+                if not pos.get('name') and old.get('name'):
+                    pos['name'] = old['name']
+                for key in ('target_price', 'stop_price', 'trail_stop', 'plan_granularity'):
+                    if pos.get(key) is None and old.get(key) is not None:
+                        pos[key] = old[key]
+
+            # 다음 조회를 위해 파일에도 저장 (포지션 포함)
+            try:
+                os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                with open(cache_file, "w", encoding="utf-8") as f:
+                    json.dump({
+                        "cash": cash,
+                        "total_assets": total_assets,
+                        "updated_at": updated_at,
+                        "positions": positions,
+                    }, f, ensure_ascii=False, indent=4)
+            except Exception:
+                pass
+
+            return {'cash': cash, 'total_assets': total_assets, 'positions': positions,
+                    'status': 'live', 'as_of': None, 'reason': '',
+                    'updated_at': updated_at}
         if isinstance(res, dict) and res.get('rt_cd') == '0':
-            output2 = res.get('output2', [])
-            if output2:
-                cash = int(output2[0].get('dnca_tot_amt', 0))
-                total_assets = int(output2[0].get('tot_evlu_amt', cash))
-                
-                # 다음 조회를 위해 파일에도 저장
-                try:
-                    os.makedirs(os.path.dirname(cache_file), exist_ok=True)
-                    with open(cache_file, "w", encoding="utf-8") as f:
-                        json.dump({
-                            "cash": cash,
-                            "total_assets": total_assets,
-                            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                        }, f, ensure_ascii=False, indent=4)
-                except Exception:
-                    pass
-                    
-                return {'cash': cash, 'total_assets': total_assets,
-                        'status': 'live', 'as_of': None, 'reason': ''}
             return _fallback("응답 데이터가 비어 있습니다")
         msg = res.get('msg1', '조회 실패') if isinstance(res, dict) else '응답 오류'
         return _fallback(msg)
@@ -689,31 +866,18 @@ def format_logs_to_html(logs):
         )
     return "".join(formatted_lines)
 
-# ── 시장 상태 계산 ────────────────────────────────────────────────────────────
-kst = timezone(timedelta(hours=9))
-now = datetime.now(kst)
+# ── 시장 상태 계산 (대시보드·봇 공용 market_session 로직) ────────────────────────
+# 과거에는 공휴일 여부만 보고 요일(주말)을 확인하지 않아 토요일에도 '평일'로 표시했고,
+# 미국 시간을 UTC-4로 고정해 표준시 기간 1시간이 어긋났다. 이제 공용 모듈이
+# KST 요일·KRX 휴장일·NYSE 휴장일·미국 서머타임을 모두 반영한다.
+market_status = get_market_status()
+now = market_status['now_kst']
 today = now.date()
-
-kr_holidays = holidays.CountryHoliday('KR')
-us_holidays_cal = holidays.CountryHoliday('US')
-is_kor_holiday = today in kr_holidays
-is_us_holiday = today in us_holidays_cal
-
-is_kor_trading = not is_kor_holiday and now.weekday() < 5 and (
-    (now.hour == 8 and now.minute >= 50) or
-    (now.hour >= 9 and now.hour < 15) or
-    (now.hour == 15 and now.minute <= 20)
-)
-
-us_tz = timezone(timedelta(hours=-4))
-now_us = datetime.now(us_tz)
-is_us_trading = (
-    not is_us_holiday and
-    now_us.weekday() < 5 and
-    (now_us.hour > 9 or (now_us.hour == 9 and now_us.minute >= 30)) and
-    (now_us.hour < 16 or (now_us.hour == 16 and now_us.minute == 0))
-)
-is_any_trading = is_kor_trading or is_us_trading
+kr_status = market_status['kr']
+us_status = market_status['us']
+is_kor_trading = kr_status['bot_active']
+is_us_trading = us_status['is_open']
+is_any_trading = market_status['any_trading']
 
 # ── 데이터 로드 ─────────────────────────────────────────────────────────────────
 df = get_data(db_path)
@@ -748,6 +912,12 @@ else:
     # 캐시조차 없을 때만 금액을 비운다. 예외 원문은 계좌번호를 포함하므로 노출하지 않는다.
     real_total_assets = current_total
     account_balance_note = balance_info.get('reason', '')
+
+# 보유 포지션(실계좌 잔고 기준) — 봇의 balance_cache.json 또는 KIS 잔고 응답에서 파싱
+balance_positions = balance_info.get('positions')
+balance_positions_known = balance_positions is not None
+positions_summary = summarize_positions(balance_positions or [])
+held_positions_count = positions_summary['count']
 
 if is_virtual:
     system_profit = total_profit
@@ -786,6 +956,85 @@ account_panel_html = f"""
 </div>
 </div>
 """
+
+def render_positions_html(positions, summary, known, updated_at=None):
+    """현재 보유 포지션을 모바일에서도 읽기 쉬운 반응형 카드 그리드로 렌더링한다."""
+    import html as _html
+    if not known:
+        return (
+            "<div style='background:#fff7ed;border:1px solid #fed7aa;border-radius:13px;"
+            "padding:.85rem 1rem;color:#9a3412;font-size:.82rem;margin-bottom:1rem;line-height:1.45;'>"
+            "⚠️ 보유 포지션 정보를 불러오지 못했습니다. 잠시 후 자동 새로고침되면 다시 시도합니다.</div>"
+        )
+    if not positions:
+        return (
+            "<div class='pos-card' style='background:#f8fafc;border-style:dashed;text-align:center;"
+            "color:#64748b;font-size:.83rem;margin-bottom:1rem;line-height:1.5;'>"
+            "현재 보유 중인 종목이 없습니다.<br>매수 신호가 발생하면 이곳에 보유 종목이 표시됩니다.</div>"
+        )
+
+    cards = []
+    for p in positions:
+        code = _html.escape(str(p.get('code', '')))
+        name = p.get('name') or get_stock_name(p.get('code', '')) or code
+        name = _html.escape(str(name))
+        qty = int(p.get('qty', 0) or 0)
+        avg = int(round(float(p.get('avg_price', 0) or 0)))
+        cur = p.get('current_price')
+        pnl = int(p.get('eval_pnl', 0) or 0)
+        pct = float(p.get('pnl_pct', 0) or 0)
+        eval_amount = int(round(float(p.get('eval_amount', 0) or 0)))
+        target = p.get('target_price')
+        stop = p.get('stop_price')
+        trail = p.get('trail_stop')
+        pnl_color = '#e53935' if pnl < 0 else '#2e7d32' if pnl > 0 else '#10213a'
+        cur_str = f"{int(cur):,}원" if cur is not None else "—"
+        target_str = f"{int(target):,}원" if target is not None else "—"
+        stop_str = f"{int(stop):,}원" if stop is not None else "—"
+        if p.get('plan_granularity') == 'bot':
+            plan_note = "청산 계획: 봇 산출(ATR 기준)"
+        elif target is not None or stop is not None:
+            plan_note = "청산 계획: 기본값(장중 감시 시 ATR 기준으로 갱신될 수 있음)"
+        else:
+            plan_note = "청산 계획: 다음 장중 감시 시 산출"
+        if trail is not None:
+            plan_note += f" · 트레일링 기준 {int(trail):,}원"
+        cards.append(
+            "<div class='pos-card'>"
+            "<div class='pos-card-head'>"
+            f"<div><span class='pos-card-name'>{name}</span> "
+            f"<span class='pos-card-code'>{code}</span></div>"
+            f"<span class='pos-card-qty'>{qty:,}주</span>"
+            "</div>"
+            "<div class='pos-stats'>"
+            f"<div><div class='pos-stat-label'>평단가</div><div class='pos-stat-value'>{avg:,}원</div></div>"
+            f"<div><div class='pos-stat-label'>현재가</div><div class='pos-stat-value'>{cur_str}</div></div>"
+            f"<div><div class='pos-stat-label'>평가손익</div><div class='pos-stat-value' style='color:{pnl_color};'>{pnl:+,}원 ({pct:+.2f}%)</div></div>"
+            f"<div><div class='pos-stat-label'>평가금액</div><div class='pos-stat-value'>{eval_amount:,}원</div></div>"
+            f"<div><div class='pos-stat-label'>목표가</div><div class='pos-stat-value' style='color:#2e7d32;'>{target_str}</div></div>"
+            f"<div><div class='pos-stat-label'>손절가</div><div class='pos-stat-value' style='color:#e53935;'>{stop_str}</div></div>"
+            "</div>"
+            f"<div class='pos-card-foot'>{plan_note}</div>"
+            "</div>"
+        )
+
+    sum_pnl = int(summary.get('eval_pnl', 0) or 0)
+    sum_color = '#e53935' if sum_pnl < 0 else '#2e7d32' if sum_pnl > 0 else '#10213a'
+    update_note = f" · 마지막 잔고 동기화 {_html.escape(str(updated_at))}" if updated_at else ""
+    return (
+        "<div style='background:#fff;border:1px solid #e2e8f0;border-radius:16px;"
+        "padding:.95rem 1rem;margin-bottom:1rem;box-shadow:0 5px 20px rgba(15,23,42,.04);'>"
+        "<div class='pos-summary'>"
+        f"<span>보유 <b>{summary.get('count', 0)}종목</b></span>"
+        f"<span>매입금액 <b>{int(summary.get('cost_basis', 0)):,}원</b></span>"
+        f"<span>평가금액 <b>{int(summary.get('market_value', 0)):,}원</b></span>"
+        f"<span>평가손익 <b style='color:{sum_color};'>{sum_pnl:+,}원 ({summary.get('pnl_pct', 0):+.2f}%)</b></span>"
+        "</div>"
+        f"<div class='pos-card-grid'>{''.join(cards)}</div>"
+        "<div style='font-size:.64rem;color:#94a3b8;margin-top:.55rem;line-height:1.4;'>"
+        f"출처: 실계좌 잔고(현재가·평가손익은 마지막 잔고 조회 기준){update_note}</div>"
+        "</div>"
+    )
 
 # ── 네비게이션 메뉴 (섹션 선택) — 사이드바 최상단 배치 ────────────────────────
 # URL 쿼리 파라미터에 저장된 선택값으로 초기화하여 자동 새로고침에도 유지한다.
@@ -871,11 +1120,13 @@ if not df.empty:
     decided_profits = pd.to_numeric(df['profit'], errors='coerce').dropna()
     decided_profits = decided_profits[decided_profits != 0]
     win_rate = (decided_profits > 0).mean() * 100 if not decided_profits.empty else 0.0
+    decided_count = int(len(decided_profits))
     buy_count = len(df[df['type'].str.upper() == 'BUY']) if 'type' in df.columns else 0
     sell_count = len(df[df['type'].str.upper() == 'SELL']) if 'type' in df.columns else 0
 else:
     total_trades = 0
     win_rate = 0.0
+    decided_count = 0
     buy_count = 0
     sell_count = 0
 
@@ -896,8 +1147,21 @@ MENU_DESCRIPTIONS = {
 
 # 헤더와 KPI를 반응형 인포그래픽 카드로 구성한다.
 _profit_color = '#e53935' if display_profit < 0 else '#2e7d32' if display_profit > 0 else '#333'
-_goal_rate = (display_profit / TARGET_GOAL * 100) if TARGET_GOAL else 0.0
-_goal_color = '#e53935' if _goal_rate < 0 else '#2e7d32' if _goal_rate > 0 else '#333'
+# Goal Progress: 상단 KPI와 아래 수익 도전 진행 바가 같은 기준을 쓰도록 한 번만 계산한다.
+#   목표 자산 = 운영 원금 + 목표 수익금, 진행률 = (현재 총자산 - 운영 원금) / 목표 수익금
+# (과거에는 KPI는 실현손익/목표수익금, 진행 바는 총자산/목표수익금을 썼고 목표해석도 달라 모순되었다.)
+goal_progress = compute_goal_progress(display_current_total, INITIAL_SEED, TARGET_GOAL)
+_goal_pct = goal_progress['progress_pct']
+_goal_color = '#e53935' if _goal_pct < 0 else '#2e7d32' if _goal_pct > 0 else '#333'
+
+if decided_count > 0:
+    _win_value_html = f"{win_rate:.1f}<small style='font-size:.7rem;color:#64748b'>%</small>"
+    _win_note = f"확정 손익 거래 {decided_count}건 기준"
+else:
+    _win_value_html = "—"
+    _win_note = "확정 손익 거래 없음"
+
+_holding_note = f" · 보유 {held_positions_count}종목" if balance_positions_known and held_positions_count > 0 else ""
 
 st.markdown(
     f"""
@@ -908,10 +1172,10 @@ st.markdown(
   <div class="hero-meta"><span class="live-dot"></span> LIVE · {now.strftime('%Y.%m.%d %H:%M')} KST</div>
 </div>
 <div class="kpi-grid">
-  <div class="kpi-card"><div class="kpi-label">▦ Total Trades</div><div class="kpi-value">{total_trades:,}<small style="font-size:.7rem;color:#64748b"> 건</small></div><div class="kpi-note">매수 {buy_count} · 매도 {sell_count} · 미체결 {unfilled_buy + unfilled_sell}</div></div>
-  <div class="kpi-card"><div class="kpi-label">◎ Win Rate</div><div class="kpi-value">{win_rate:.1f}<small style="font-size:.7rem;color:#64748b">%</small></div><div class="kpi-note">확정 손익 거래 기준</div></div>
+  <div class="kpi-card"><div class="kpi-label">▦ Total Trades</div><div class="kpi-value">{total_trades:,}<small style="font-size:.7rem;color:#64748b"> 건</small></div><div class="kpi-note">매수 {buy_count} · 매도 {sell_count} · 미체결 {unfilled_buy + unfilled_sell}{_holding_note}</div></div>
+  <div class="kpi-card"><div class="kpi-label">◎ Win Rate</div><div class="kpi-value">{_win_value_html}</div><div class="kpi-note">{_win_note}</div></div>
   <div class="kpi-card"><div class="kpi-label">↗ Realized P/L</div><div class="kpi-value" style="color:{_profit_color};">{display_profit:+,.0f}<small style="font-size:.7rem"> 원</small></div><div class="kpi-note">누적 실현 손익</div></div>
-  <div class="kpi-card"><div class="kpi-label">◈ Goal Progress</div><div class="kpi-value" style="color:{_goal_color};">{_goal_rate:.1f}<small style="font-size:.7rem">%</small></div><div class="kpi-note">목표 {TARGET_GOAL:,.0f}원 기준</div></div>
+  <div class="kpi-card"><div class="kpi-label">◈ Goal Progress</div><div class="kpi-value" style="color:{_goal_color};">{_goal_pct:.1f}<small style="font-size:.7rem">%</small></div><div class="kpi-note">목표 수익 {TARGET_GOAL:,.0f}원 · 목표 자산 {goal_progress['target_assets']:,.0f}원</div></div>
 </div>
 <div class="section-heading"><div class="section-icon">{selected_menu.split()[0]}</div><div><h2 class="section-title">{MENU_DESCRIPTIONS[selected_menu][1]}</h2><p class="section-copy">{MENU_DESCRIPTIONS[selected_menu][2]}</p></div></div>
 """,
@@ -933,14 +1197,38 @@ elif selected_menu == "🎯 수익 도전 현황":
     # 통일된 폰트 스케일(제목 16px · 본문 14px)로 렌더링 — Streamlit 기본 제목/본문 크기 편차 제거
     st.markdown(
         f"<h4 style='margin:0 0 8px 0;font-size:16px;'>🎯 {INVESTMENT_PERIOD_MONTH}개월 수익 도전 "
-        f"({INITIAL_SEED:,}원 → {TARGET_GOAL:,.0f}원)</h4>",
+        f"({INITIAL_SEED:,}원 → {goal_progress['target_assets']:,.0f}원)</h4>",
         unsafe_allow_html=True
     )
-    progress = min(1.0, max(0.0, display_current_total / TARGET_GOAL))
-    st.progress(progress)
+    st.progress(goal_progress['bar_fraction'])
+    _gain_color = '#e53935' if goal_progress['asset_gain'] < 0 else '#2e7d32' if goal_progress['asset_gain'] > 0 else '#10213a'
+    if goal_progress['achieved']:
+        _goal_detail = "🎉 <b style='color:#2e7d32;'>목표 자산 달성!</b>"
+    else:
+        _goal_detail = (
+            f"진행률 <b>{_goal_pct:.1f}%</b> · 원금 {INITIAL_SEED:,}원 대비 "
+            f"<b style='color:{_gain_color};'>{goal_progress['asset_gain']:+,.0f}원</b> · "
+            f"목표 수익까지 <b>{goal_progress['remaining_profit']:,.0f}원</b> 남음"
+        )
     st.markdown(
-        f"<p style='font-size:14px;margin:6px 0 0 0;'>현재 총 자산: <b>{display_current_total:,.0f}원</b> "
-        f"/ 목표 자산: <b>{TARGET_GOAL:,.0f}원</b></p>",
+        f"<p style='font-size:14px;margin:6px 0 2px 0;'>현재 총 자산: <b>{display_current_total:,.0f}원</b> "
+        f"/ 목표 자산: <b>{goal_progress['target_assets']:,.0f}원</b> "
+        f"<span style='color:#64748b;font-size:12px;'>(운영 원금 {INITIAL_SEED:,}원 + 목표 수익 {TARGET_GOAL:,.0f}원)</span></p>"
+        f"<p style='font-size:13px;margin:0 0 10px 0;color:#475569;line-height:1.5;'>{_goal_detail}</p>",
+        unsafe_allow_html=True
+    )
+
+    # ── 현재 보유 포지션 (실계좌 잔고 기준) ────────────────────────────────
+    st.markdown(
+        "<h4 style='margin:.6rem 0 8px 0;font-size:16px;'>📦 현재 보유 포지션 "
+        "<span style='font-size:12px;color:#64748b;font-weight:400;'>실계좌 잔고 동기화 기준</span></h4>",
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        render_positions_html(
+            balance_positions or [], positions_summary, balance_positions_known,
+            balance_info.get('updated_at')
+        ),
         unsafe_allow_html=True
     )
 
@@ -978,10 +1266,24 @@ elif selected_menu == "🎯 수익 도전 현황":
                     st.session_state['show_reset_confirm'] = False
                     st.rerun()
 
-    # 거래 시간 안내
-    expander_title = f"⏰ {now.strftime('%Y-%m-%d %H:%M')} (한국:{'휴일' if is_kor_holiday else '평일'}, 미국:{'휴일' if is_us_holiday else '평일'}) ℹ️"
+    # 거래 시간 안내 — 공용 market_session 판정 결과를 그대로 표시한다.
+    # 토요일/공휴일에는 '주말 휴장'/'공휴일 휴장'으로 정확히 표시된다.
+    expander_title = format_market_status_title(market_status)
     with st.expander(expander_title):
-        st.markdown(MARKET_HOURS_TABLE_HTML, unsafe_allow_html=True)
+        _kr_note = kr_status['status_label']
+        if kr_status.get('holiday_name'):
+            _kr_note += f" ({kr_status['holiday_name']})"
+        _us_note = us_status['status_label']
+        if us_status.get('holiday_name'):
+            _us_note += f" ({us_status['holiday_name']})"
+        st.markdown(
+            f"<div style='font-size:12px;color:#475569;margin-bottom:6px;line-height:1.5;'>"
+            f"오늘 {now.strftime('%Y-%m-%d')} ({kr_status['weekday_name']}) · "
+            f"한국 <b>{_kr_note}</b> · 미국 <b>{_us_note}</b> "
+            f"<span style='color:#94a3b8;'>(미국 현지 {us_status['eastern_now'].strftime('%m-%d %H:%M')})</span></div>"
+            + MARKET_HOURS_TABLE_HTML,
+            unsafe_allow_html=True
+        )
 
 elif selected_menu == "📈 누적 자산 곡선":
     st.subheader("📈 누적 자산 곡선")
@@ -991,7 +1293,8 @@ elif selected_menu == "📈 누적 자산 곡선":
         df_chart = df_chart.sort_values('timestamp')
         df_chart['cum_profit'] = df_chart['profit'].cumsum()
         df_chart['timestamp'] = df_chart['timestamp'].dt.strftime('%Y-%m-%d %H:%M:%S')
-        fig_curve = px.line(df_chart, x='timestamp', y='cum_profit', title='누적 수익률 추이')
+        fig_curve = px.line(df_chart, x='timestamp', y='cum_profit', title='누적 실현 손익 추이 (원)')
+        fig_curve.update_yaxes(title_text='누적 손익 (원)')
         st.plotly_chart(fig_curve, use_container_width=True)
         del fig_curve  # 즉시 해제하여 메모리 절약
     else:
@@ -1028,7 +1331,7 @@ elif selected_menu == "📋 최근 거래 내역":
         st.subheader("🎯 자동매매 승률 현황")
         st.caption("Recent Trade History 전체 조회 데이터 기준 · 승률 = 수익 거래 ÷ (수익 + 손실 거래)")
         metric_win_rate, metric_wins, metric_losses, metric_breakeven = st.columns(4)
-        metric_win_rate.metric("자동매매 승률", f"{auto_win_rate:.1f}%")
+        metric_win_rate.metric("자동매매 승률", f"{auto_win_rate:.1f}%" if decided_trades else "—")
         metric_wins.metric("수익 거래", f"{wins}건")
         metric_losses.metric("손실 거래", f"{losses}건")
         metric_breakeven.metric("보합 거래", f"{breakeven}건")
@@ -1075,6 +1378,12 @@ elif selected_menu == "📋 최근 거래 내역":
             del fig_win_rate
     else:
         st.warning("아직 거래 내역이 없습니다. 시스템이 거래를 시작하면 상세 내역이 활성화됩니다.")
+        if balance_positions_known and held_positions_count > 0:
+            st.info(
+                f"현재 보유 중인 {held_positions_count}종목(합계 평가손익 "
+                f"{positions_summary['eval_pnl']:+,}원)은 사이드바의 '🎯 수익 도전 현황' 메뉴 → "
+                "'📦 현재 보유 포지션'에서 확인할 수 있습니다."
+            )
 
 elif selected_menu == "🔥 종목별 손익":
     st.subheader("🔥 종목별 손익")
@@ -1133,8 +1442,8 @@ elif selected_menu == "🖥️ 시스템 로그":
         log_file_path = "logs/trading.log"
         if os.path.exists(log_file_path):
             try:
-                with open(log_file_path, "r", encoding="utf-8") as f:
-                    log_content = f.read()
+                # 전체 파일을 메모리로 읽지 않고 최근 5,000줄만 다운로드한다.
+                log_content = "\n".join(get_recent_logs(log_file_path, 5000))
                 st.download_button(
                     label="로그 다운로드 💾",
                     data=log_content,
@@ -1150,10 +1459,13 @@ elif selected_menu == "🖥️ 시스템 로그":
     log_box_html = f"""
 <div style="
     background-color:#1e1e1e;
-    padding:15px;
+    padding:12px;
     border-radius:8px;
-    height:450px;
+    height:60vh;
+    min-height:320px;
+    max-height:560px;
     overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
     border:1px solid #333;
     box-shadow:inset 0 0 10px rgba(0,0,0,0.5);
 ">
@@ -1181,10 +1493,38 @@ if selected_menu != "🤖 AI 투자 인사이트":
     _components.html(
         f"""
         <script>
-          // 부모(대시보드) 페이지를 refresh_rate초 후 새로고침
-          setTimeout(function() {{
-            window.parent.location.reload();
-          }}, {int(refresh_rate) * 1000});
+          (function() {{
+            var delay = {int(refresh_rate) * 1000};
+            var pwin = window.parent;
+            try {{
+              var pdoc = pwin.document;
+              // 이전 iframe이 남긴 타이머·이벤트 리스너 정리(메뉴 전환 시 누적 방지)
+              if (pwin.__qfRefreshTimer) clearTimeout(pwin.__qfRefreshTimer);
+              if (pwin.__qfRefreshHandler) {{
+                ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {{
+                  pdoc.removeEventListener(ev, pwin.__qfRefreshHandler, true);
+                }});
+              }}
+              var timer = null;
+              function schedule() {{
+                if (pwin.__qfRefreshTimer) clearTimeout(pwin.__qfRefreshTimer);
+                pwin.__qfRefreshTimer = setTimeout(function () {{
+                  pwin.location.reload();
+                }}, delay);
+              }}
+              // 모바일에서 메뉴·슬라이더·버튼을 조작하는 중(터치/입력)에는
+              // 새로고침을 미루고, 마지막 조작 후 delay초가 지나면 다시 예약한다.
+              pwin.__qfRefreshHandler = schedule;
+              ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {{
+                pdoc.addEventListener(ev, schedule, true);
+              }});
+              schedule();
+            }} catch (e) {{
+              setTimeout(function () {{
+                pwin.location.reload();
+              }}, delay);
+            }}
+          }})();
         </script>
         """,
         height=0,

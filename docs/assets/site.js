@@ -8,14 +8,18 @@
  * 동작:
  *   - initAuth(): 세션에 접근 허용 기록이 없으면 전체 화면 잠금 오버레이를 띄운다.
  *   - unlock():   입력한 코드를 브라우저에서 SHA-256으로 해시한 뒤 access.json의
- *                 digest 목록과 비교하여, 일치하면 sessionStorage에 허용 상태를 기록하고
- *                 오버레이를 제거한다.
+ *                 digest 목록과 비교하여, 일치하면 일치한 digest를 localStorage의 공통 키
+ *                 (leemgs_pages_access_v1)에 기록하고 오버레이를 제거한다. leemgs.github.io의
+ *                 다른 프로젝트 사이트와 같은 origin이라 한 번 입력하면 브라우저를 닫았다 열거나
+ *                 다른 프로젝트로 옮겨도 다시 입력하지 않아도 된다. access.json에서 digest가
+ *                 빠지면 기존 허용은 자동 무효화된다.
  */
 (function () {
   "use strict";
 
   var CONFIG_URL = "config/access.json";
-  var SS_KEY = "site_access_granted"; // sessionStorage 키 (값 = 허용된 config version)
+  var SS_KEY = "site_access_granted"; // 레거시(같은 탭 유지용) sessionStorage 키
+  var LS_KEY = "leemgs_pages_access_v1"; // leemgs.github.io 공통 허용 키(localStorage): 일치한 digest
   var accessConfig = null;
 
   // ── 유틸: 입력 문자열의 SHA-256 16진 해시 ───────────────────────────────
@@ -37,20 +41,24 @@
     return accessConfig && accessConfig.version != null ? String(accessConfig.version) : "1";
   }
 
-  // 현재 세션이 '유효한 버전으로' 허용된 상태인지 확인
+  // 현재 브라우저가 '현재 허용 목록의 digest로' 열려 있는지 확인
   function isGranted() {
-    try {
-      return sessionStorage.getItem(SS_KEY) === getConfigVersion();
-    } catch (e) {
-      return false; // 프라이빗 모드 등 sessionStorage 접근 불가 시 잠금 유지
-    }
+    var saved = "";
+    try { saved = String(localStorage.getItem(LS_KEY) || "").toLowerCase(); } catch (e) {}
+    if (!saved) { try { saved = String(sessionStorage.getItem(LS_KEY) || "").toLowerCase(); } catch (e) {} }
+    if (!saved) return false;
+    var list = ((accessConfig && accessConfig.digests) || []).map(function (d) { return String(d).toLowerCase(); });
+    return list.indexOf(saved) !== -1;
   }
 
-  function grant() {
+  function grant(digest) {
+    var d = String(digest || "").toLowerCase();
     try {
+      localStorage.setItem(LS_KEY, d);
+      sessionStorage.setItem(LS_KEY, d);
       sessionStorage.setItem(SS_KEY, getConfigVersion());
     } catch (e) {
-      /* sessionStorage 불가 시에도 이번 페이지는 오버레이 제거로 열람 허용 */
+      /* 저장소가 막혀도 이번 페이지는 오버레이 제거로 열람 허용 */
     }
   }
 
@@ -134,10 +142,10 @@
     try {
       // 설정이 아직 로드되지 않았으면 지금 로드
       if (!accessConfig) { accessConfig = await loadConfig(); }
-      var digests = (accessConfig && accessConfig.digests) || [];
-      var hex = await sha256Hex(code);
+      var digests = ((accessConfig && accessConfig.digests) || []).map(function (d) { return String(d).toLowerCase(); });
+      var hex = (await sha256Hex(code)).toLowerCase();
       if (digests.indexOf(hex) !== -1) {
-        grant();
+        grant(hex);
         removeOverlay();
       } else {
         showError("접속 코드가 올바르지 않습니다.");

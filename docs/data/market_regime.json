@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-25T22:23:08Z",
-  "generated_at_kst": "2026-12-26 07:23:08 KST",
+  "generated_at_utc": "2026-12-26T03:28:05Z",
+  "generated_at_kst": "2026-12-26 12:28:05 KST",
   "ma_window": 200,
   "source": "Yahoo Finance (v8 chart API)",
   "indices": [
@@ -41,9 +41,9 @@
       "flag": "🇯🇵",
       "name": "일본 Nikkei225",
       "symbol": "^N225",
-      "price": 60615.39,
-      "ma": 62670.84,
-      "diff_pct": -3.28,
+      "price": 60245.04,
+      "ma": 62690.67,
+      "diff_pct": -3.9,
       "is_bull": false,
       "ok": true,
       "stale": false

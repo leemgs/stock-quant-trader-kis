@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/repo-logo.svg" alt="stock-quant-trader-kis logo" width="100%">
+</p>
+
 # KIS-based Stock Quant Trader (Korea Investment KIS API 🚀)
 
 > 🎯 **목표: "지정한 금액으로 지정한 기간 동안 운영 후, 지정한 금액의 수익을 실현하기 위한 시스템입니다."**

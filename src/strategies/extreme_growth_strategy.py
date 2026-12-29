@@ -15,6 +15,8 @@ from core.intraday_tape import IntradayTape
 from core.indicators import daily_atr_pct, sma
 from core.market_session import get_market_status, off_hours_key, off_hours_reason
 from core.portfolio import parse_kis_balance_response
+from core.runtime_state import (
+    Heartbeat, Watchdog, default_state_path, load_risk_state, save_risk_state)
 
 class ExtremeGrowthStrategy(BaseStrategy):
     """
@@ -167,6 +169,39 @@ class ExtremeGrowthStrategy(BaseStrategy):
             self.market_regime = None
         # 하락장으로 인한 매수 중단 상태 로그 스팸 방지용 플래그
         self._bear_market_logged = False
+
+        # ─── 재시작 안전장치 ──────────────────────────────────────────────────
+        # 리스크 가드·당일 거래 종목을 파일에 저장해 재시작 후에도 이어간다.
+        self._risk_state_path = default_state_path(bool(getattr(broker, 'is_virtual', True)))
+        # 전송 결과를 알 수 없는(타임아웃 등) 매수 주문: code -> {qty, price, time}
+        self._unknown_orders = {}
+        # 메인 루프 생존 신호(멈춤 감지용)
+        self.heartbeat = Heartbeat()
+
+    # ── 재시작 안전장치: 리스크 상태 저장·복원 ───────────────────────────────
+    def _save_risk_state(self):
+        save_risk_state(self._risk_state_path, self.current_date, self.risk_guard,
+                        self.traded_today, self._unknown_orders)
+
+    def _restore_risk_state(self):
+        """재시작 시 오늘(KST) 저장된 리스크 상태와 당일 거래 종목을 복원한다."""
+        today = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d")
+        restored, traded, unknown = load_risk_state(
+            self._risk_state_path, today, self.risk_guard)
+        self.current_date = today
+        if restored:
+            self.traded_today |= traded
+            self._unknown_orders = unknown
+            self.traded_today |= set(unknown)
+            state = self.risk_guard.state()
+            logging.warning(
+                f"♻️ [리스크 상태 복원] 오늘 상태를 이어갑니다: 정지={state['halted']} "
+                f"({state['halt_reason'] or '-'}), 연속손실={state['consecutive_losses']}, "
+                f"당일손익={state['daily_pnl']:+,.0f}원, 청산 {state['trades_today']}회, "
+                f"당일 거래 종목={sorted(self.traded_today) or '없음'}")
+        else:
+            self.risk_guard.start_day(today)
+        self._save_risk_state()
 
     def get_real_cash_balance(self):
         """실제 계좌 예수금(현금) 조회 (30초 캐시 적용, 오류 시 기존 캐시 재사용 혹은 초기자본 반환)"""
@@ -793,6 +828,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
             # 예수금 캐시 즉각 무효화 및 당일 매매 종목 추가
             self._cash_balance_cache = {'value': None, 'time': 0}
             self.traded_today.add(code)
+            self._save_risk_state()
 
             # 트레일링 스탑 / 가격 이력 상태 정리
             self.trailing_high.pop(code, None)
@@ -865,6 +901,10 @@ class ExtremeGrowthStrategy(BaseStrategy):
 
     def run(self):
         logging.info("🚀 [Extreme Growth 1,000% 목표 모드] 엔진 가동. 미수 풀레버리지/스캘핑 시스템 시작.")
+        # 0. 멈춤 감지 시작 + 재시작 전 리스크 상태 복원
+        self.heartbeat.beat()
+        Watchdog(self.heartbeat).start()
+        self._restore_risk_state()
         # 1. DB로부터 미청산 포지션 동기화 및 복구
         self.load_open_positions_from_db()
         # 2. 실제 증권 계좌 잔고와 비교하여 동기화 (고스트 포지션 제거 및 누락 포지션 추가)
@@ -872,6 +912,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
         self._last_sync_time = time.time()
         
         while True:
+            self.heartbeat.beat()
             # KST 기준 현재 날짜 및 시간 정보를 확보하여 해외 서버에서도 동일 작동 보장
             kst = timezone(timedelta(hours=9))
             now_kst = datetime.now(kst)
@@ -906,6 +947,8 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 self.daily_open_prices = {}
                 self.traded_today = set()
                 self.risk_guard.start_day(today_str)
+                self._unknown_orders = {}
+                self._save_risk_state()
                 self._regime_exposure_scale = 1.0
                 # 하루 전 일봉 컨텍스트 캐시는 날짜 키를 포함하므로 오래된 항목만 정리한다
                 self._daily_context_cache = {
@@ -1030,6 +1073,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
                 skip_counts[reason] = skip_counts.get(reason, 0) + 1
 
             for code in self.universe:
+                self.heartbeat.beat()
                 # 이미 보유한 종목은 스킵
                 if code in self.positions:
                     _skip("보유중")
@@ -1282,6 +1326,19 @@ class ExtremeGrowthStrategy(BaseStrategy):
                         else:
                             msg = res.get('msg1', '알 수 없는 오류') if isinstance(res, dict) else '응답 없음'
                             logging.error(f"❌ [{code}] 매수 주문 실패 (API 오류): {msg}")
+                            if not isinstance(res, dict) or res.get('order_unknown'):
+                                # 타임아웃 등으로 접수 여부를 알 수 없다. 실제로는 체결됐을 수 있으므로
+                                # 오늘은 이 종목을 다시 사지 않고, 다음 주기에 계좌 잔고를 바로
+                                # 동기화해 체결됐으면 포지션으로 등록(청산 감시)한다.
+                                self._unknown_orders[code] = {
+                                    'qty': int(target_qty), 'price': float(current_price),
+                                    'time': time.time()}
+                                self.traded_today.add(code)
+                                self._last_sync_time = 0
+                                self._save_risk_state()
+                                logging.warning(
+                                    f"⚠️ [{code}] 매수 주문 접수 여부 불명 → 오늘 재매수 금지, "
+                                    f"다음 주기에 계좌 잔고로 체결 여부를 확인합니다.")
                     else:
                         _skip("돌파신호O_예산부족")
                         # 예산 부족 로그 (최초 1회만 출력되도록 처리)

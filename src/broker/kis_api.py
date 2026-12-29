@@ -19,6 +19,8 @@ import requests
 _RATE_LOCK = threading.Lock()
 _LAST_CALL = {'t': 0.0}
 _MIN_INTERVAL = float(os.getenv('KIS_MIN_REQUEST_INTERVAL', '0.2'))
+# 토큰 발급 요청 타임아웃(초). 원본 mojito는 타임아웃이 없어 무한 대기할 수 있었다.
+_TOKEN_TIMEOUT = float(os.getenv('KIS_TOKEN_TIMEOUT', '10'))
 
 
 def _throttle():
@@ -334,11 +336,14 @@ def patched_create_order(self, side: str, symbol: str, price: int,
         res = do_request()
     except Exception as e:
         # 주문 접수 여부를 알 수 없으므로 재시도하지 않고 실패로 보고한다.
-        logging.error(f"❌ [주문 전송 실패] {side} {symbol} {quantity}주 — {e}")
-        return {'rt_cd': '9', 'msg1': f'Order request failed: {str(e)}'}
+        # order_unknown=True: 호출부는 이 종목을 바로 다시 주문하지 말고
+        # 계좌 잔고로 실제 체결 여부를 확인해야 한다 (이중 주문 방지).
+        logging.error(f"❌ [주문 전송 실패] {side} {symbol} {quantity}주 — {e} (접수 여부 불명)")
+        return {'rt_cd': '9', 'msg1': f'Order request failed: {str(e)}', 'order_unknown': True}
 
     if not isinstance(res, dict):
-        return {'rt_cd': '9', 'msg1': f'Unexpected order response type: {type(res).__name__}'}
+        return {'rt_cd': '9', 'msg1': f'Unexpected order response type: {type(res).__name__}',
+                'order_unknown': True}
 
     # 토큰 만료만 1회 재시도 (인증 단계 거절이므로 이중 주문 위험 없음)
     if res.get('msg_cd') == 'EGW00123' or '만료된 token' in str(res.get('msg1', '')):
@@ -350,11 +355,57 @@ def patched_create_order(self, side: str, symbol: str, price: int,
                 pass
         try:
             self.issue_access_token()
+        except Exception as e:
+            # 토큰 발급 실패: 주문은 전송되지 않았다.
+            return {'rt_cd': '9', 'msg1': f'Token refresh failed on order: {str(e)}'}
+        try:
             res = do_request()
         except Exception as e:
-            return {'rt_cd': '9', 'msg1': f'Token refresh failed on order: {str(e)}'}
+            logging.error(f"❌ [주문 재전송 실패] {side} {symbol} {quantity}주 — {e} (접수 여부 불명)")
+            return {'rt_cd': '9', 'msg1': f'Order retry failed: {str(e)}', 'order_unknown': True}
+        if not isinstance(res, dict):
+            return {'rt_cd': '9', 'msg1': f'Unexpected order response type: {type(res).__name__}',
+                    'order_unknown': True}
 
     return res
+
+
+def patched_issue_access_token(self):
+    """OAuth 접근토큰 발급 (타임아웃 + 명확한 실패 처리 + 원자적 저장).
+
+    mojito 원본은 requests.post에 timeout이 없어 네트워크가 멈추면 봇 전체가
+    무한 대기했고, 발급 제한(EGW00133, 1분 1회) 응답에는 access_token이 없어
+    KeyError로 죽었다. token.dat 형식(pickle, 필드)은 원본과 동일하게 유지한다.
+    """
+    url = f"{self.base_url}/oauth2/tokenP"
+    headers = {"content-type": "application/json"}
+    body = {
+        "grant_type": "client_credentials",
+        "appkey": self.api_key,
+        "appsecret": self.api_secret,
+    }
+    _throttle()
+    resp = requests.post(url, headers=headers, data=json.dumps(body),
+                         timeout=_TOKEN_TIMEOUT)
+    try:
+        resp_data = resp.json()
+    except ValueError:
+        raise RuntimeError(f"KIS 토큰 발급 실패: HTTP {resp.status_code}, JSON 아님")
+    if not isinstance(resp_data, dict) or not resp_data.get("access_token"):
+        code = resp_data.get("error_code") or resp_data.get("msg_cd") if isinstance(resp_data, dict) else ""
+        desc = resp_data.get("error_description") or resp_data.get("msg1") if isinstance(resp_data, dict) else ""
+        raise RuntimeError(f"KIS 토큰 발급 실패: HTTP {resp.status_code} {code} {desc}".strip())
+
+    self.access_token = f'Bearer {resp_data["access_token"]}'
+    now = datetime.datetime.now()
+    resp_data['timestamp'] = int(now.timestamp()) + int(resp_data.get("expires_in", 86400))
+    resp_data['api_key'] = self.api_key
+    resp_data['api_secret'] = self.api_secret
+    tmp_path = "token.dat.tmp"
+    with open(tmp_path, "wb") as f:
+        pickle.dump(resp_data, f)
+    os.replace(tmp_path, "token.dat")
+    logging.info("🔑 KIS 접근토큰을 새로 발급했습니다.")
 
 
 # Apply Patches to Mojito
@@ -363,6 +414,7 @@ kis.KoreaInvestment.fetch_balance_oversea = patched_fetch_balance_oversea
 kis.KoreaInvestment.fetch_balance = patched_fetch_balance
 kis.KoreaInvestment.fetch_price = patched_fetch_price
 kis.KoreaInvestment.create_order = patched_create_order
+kis.KoreaInvestment.issue_access_token = patched_issue_access_token
 
 class KISBroker:
     def __init__(self, config):

@@ -33,6 +33,29 @@ st.set_page_config(
     initial_sidebar_state="auto",
 )
 
+# ── 접속 코드 게이트 ──────────────────────────────────────────────────────────
+# 외부에서 열람하는 대시보드이므로 계좌 정보가 나오기 전에 접속 코드를 확인한다.
+# 코드는 .env의 DASHBOARD_ACCESS_CODE_SHA256(권장) 또는 DASHBOARD_ACCESS_CODE로 받는다.
+# 둘 다 비어 있으면 게이트는 꺼진다(기존 동작).
+from core.dashboard_auth import check_access_code, expected_digest  # noqa: E402
+
+_ACCESS_PLAIN = os.getenv('DASHBOARD_ACCESS_CODE', '')
+_ACCESS_SHA256 = os.getenv('DASHBOARD_ACCESS_CODE_SHA256', '')
+if expected_digest(_ACCESS_PLAIN, _ACCESS_SHA256) is not None and not st.session_state.get('_access_ok'):
+    st.markdown("### 🔒 접속 코드")
+    with st.form("access_gate", clear_on_submit=True):
+        _entered = st.text_input("접속 코드를 입력하세요", type="password")
+        _submitted = st.form_submit_button("확인")
+    if _submitted:
+        if check_access_code(_entered, _ACCESS_PLAIN, _ACCESS_SHA256):
+            st.session_state['_access_ok'] = True
+            st.rerun()
+        else:
+            import time as _time
+            _time.sleep(1.0)  # 무차별 대입 속도 제한
+            st.error("접속 코드가 맞지 않습니다.")
+    st.stop()
+
 # 앱 전체 디자인 시스템. Streamlit의 동작은 유지하면서 카드, 내비게이션, 차트
 # 컨테이너를 하나의 현대적인 인포그래픽 언어로 통일한다.
 st.markdown(
@@ -1237,7 +1260,12 @@ elif selected_menu == "🎯 수익 도전 현황":
     st.markdown("<h4 style='margin:0 0 8px 0;font-size:16px;'>⚙️ 설정 및 정보</h4>", unsafe_allow_html=True)
 
     # 실전 모드 손익 초기화
-    if not is_virtual:
+    # 외부에서 열람하는 대시보드라 실거래 기록 삭제는 기본으로 막는다.
+    # 꼭 필요할 때만 .env에 DASHBOARD_ALLOW_LIVE_RESET=true를 넣고 대시보드를 재시작한다.
+    _allow_live_reset = os.getenv('DASHBOARD_ALLOW_LIVE_RESET', 'false').lower() == 'true'
+    if not is_virtual and not _allow_live_reset:
+        st.caption("실전 손익 초기화는 꺼져 있습니다. (.env의 DASHBOARD_ALLOW_LIVE_RESET=true로 켤 수 있음)")
+    if not is_virtual and _allow_live_reset:
         if 'show_reset_confirm' not in st.session_state:
             st.session_state['show_reset_confirm'] = False
         if not st.session_state['show_reset_confirm']:
@@ -1252,6 +1280,12 @@ elif selected_menu == "🎯 수익 도전 현황":
                     try:
                         from core.database import TradeDatabase
                         db = TradeDatabase("data/trading_history_real.db")
+                        # 지우기 전에 백업본을 남긴다 (data/backup/)
+                        import shutil as _shutil
+                        os.makedirs("data/backup", exist_ok=True)
+                        _shutil.copy2(db.db_path, os.path.join(
+                            "data/backup",
+                            f"trading_history_real_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"))
                         with sqlite3.connect(db.db_path) as conn:
                             conn.execute("DELETE FROM trades")
                             conn.commit()

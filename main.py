@@ -16,6 +16,7 @@ from core.risk_manager import MarketRiskManager
 from core.macro_collector import MacroCollector
 from core.market_regime import MarketRegimeFilter
 from core.market_session import get_market_status, off_hours_key, off_hours_reason
+from core.runtime_state import Heartbeat
 from strategies.volatility_breakout import VolatilityBreakout
 from strategies.mean_reversion import MeanReversion
 from strategies.trend_following import TrendFollowing
@@ -183,6 +184,10 @@ def main():
         goal = float(os.getenv('INVESTMENT_INCOME_GOAL', '100000'))
         print(f"⚡ [Extreme Growth] {budget:,}원으로 {period}개월 운영 후 {goal:,}원의 수익을 목표로 하는 특화 모드로 진입합니다!")
         extreme_strategy = ExtremeGrowthStrategy(broker, universe, config, db=db)
+        # 시작(재시작 포함) 알림: 봇이 죽었다가 다시 뜬 것을 알 수 있도록 한다.
+        notifier.send_message(
+            f"KIS 자동매매 봇이 시작되었습니다 ({'모의' if is_virtual else '실전'}). "
+            f"예상하지 않은 시작이라면 logs/trading.log를 확인하세요.")
         extreme_strategy.run()
         return # 해당 모드는 자체 무한 루프를 가지므로 메인 함수 종료
         
@@ -216,6 +221,7 @@ def main():
         )
     bear_market_notified = False
     off_hours_log_key = None
+    heartbeat = Heartbeat()
 
     # 5. 자동매매 메인 루프
     print("🔍 실시간 시장 감시 모드 진입 (Ubuntu Environment)")
@@ -223,6 +229,7 @@ def main():
     
     try:
         while True:
+            heartbeat.beat()
             # 대시보드와 같은 공용 판정 로직으로 한국(요일·KRX 휴장일·08:50~15:35 KST)과
             # 미국(NYSE 휴장일·09:30~16:00 ET, 서머타임 자동 적용) 거래 가능 여부를 확인한다.
             market_status = get_market_status()
@@ -283,7 +290,10 @@ def main():
             _now_kst = market_status['now_kst']
             if _now_kst.hour == 15 and _now_kst.minute > 30:
                 print("💤 장 종료. 시스템을 대기 모드로 전환합니다.")
-                time.sleep(3600)
+                # healthcheck가 멈춤으로 오인하지 않도록 heartbeat를 갱신하며 대기한다
+                for _ in range(60):
+                    heartbeat.beat()
+                    time.sleep(60)
             time.sleep(10)  # API 호출 제한을 고려하여 주기 조정
     except KeyboardInterrupt:
         print("\n🛑 사용자에 의해 시스템이 중단되었습니다.")

@@ -11,12 +11,15 @@ services:
     # 호스트 레포 디렉터리가 삭제·재생성되면 bind mount가 사라진 inode를 가리켜
     # os.getcwd()부터 실패한다. 컨테이너는 계속 Up 상태라 겉으로는 멀쩡해 보이므로
     # 작업 디렉터리 유효성을 주기적으로 확인해 unhealthy로 드러낸다.
+    # 또한 메인 루프가 멈추면(네트워크 무한 대기 등) 손절 감시도 멈추므로, 루프가
+    # 갱신하는 heartbeat 파일이 15분 넘게 오래되면 unhealthy로 표시한다.
+    # (봇 내부 watchdog이 10분 멈춤 시 스스로 종료해 restart 정책으로 재시작된다)
     healthcheck:
-      test: ["CMD", "python", "-c", "import os; os.getcwd(); os.stat('/app/main.py')"]
+      test: ["CMD", "python", "-c", "import os,time; os.getcwd(); os.stat('/app/main.py'); assert time.time() - os.path.getmtime('/app/logs/bot_heartbeat') < 900"]
       interval: 60s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 120s
 
   dashboard:
     build: .

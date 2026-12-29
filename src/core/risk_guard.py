@@ -133,6 +133,42 @@ class RiskGuard:
             "day_start_equity": self.day_start_equity,
         }
 
+    # ── 저장·복원 (재시작 시 서킷브레이커가 풀리지 않도록) ─────────────────────
+    def to_dict(self) -> dict:
+        return {
+            "day_key": self.day_key,
+            "day_start_equity": self.day_start_equity,
+            "daily_pnl": self.daily_pnl,
+            "trades_today": self.trades_today,
+            "consecutive_losses": self.consecutive_losses,
+            "halted": self.halted,
+            "halt_reason": self.halt_reason,
+            "cooldown_until": dict(self.cooldown_until),
+        }
+
+    def load_dict(self, data: dict, include_daily: bool = True,
+                  now_epoch: Optional[float] = None) -> None:
+        """저장된 상태를 복원한다. 종목 쿨다운은 아직 남은 것만, 일일 값은
+        include_daily일 때만 복원한다."""
+        data = data or {}
+        for code, until in (data.get("cooldown_until") or {}).items():
+            try:
+                until = float(until)
+            except (TypeError, ValueError):
+                continue
+            if now_epoch is None or until > now_epoch:
+                self.cooldown_until[code] = max(until, self.cooldown_until.get(code, 0.0))
+        if not include_daily:
+            return
+        self.day_key = data.get("day_key", self.day_key)
+        equity = data.get("day_start_equity")
+        self.day_start_equity = float(equity) if equity else self.day_start_equity
+        self.daily_pnl = float(data.get("daily_pnl") or 0.0)
+        self.trades_today = int(data.get("trades_today") or 0)
+        self.consecutive_losses = int(data.get("consecutive_losses") or 0)
+        self.halted = bool(data.get("halted", False))
+        self.halt_reason = str(data.get("halt_reason") or "")
+
     @staticmethod
     def _to_epoch(now) -> float:
         if isinstance(now, datetime):

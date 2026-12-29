@@ -22,7 +22,7 @@ class SlackNotifier:
         }
         
         try:
-            response = requests.post(url, headers=headers, json=data)
+            response = requests.post(url, headers=headers, json=data, timeout=10)
             if response.status_code != 200 or not response.json().get('ok', False):
                 logging.error(f"Slack 알림 전송 실패: {response.text}")
         except Exception as e:

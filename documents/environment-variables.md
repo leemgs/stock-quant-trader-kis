@@ -70,5 +70,11 @@
 | **`EXTREME_GROWTH_VOLATILITY_TARGET_ATR`** | 선택 | `0.03` | 변동성 역가중 목표 ATR | 포지션 배율 = clamp(목표ATR / 종목ATR%, 하한, 1.0). 0이면 비활성 |
 | **`EXTREME_GROWTH_VOLATILITY_SCALE_FLOOR`** | 선택 | `0.35` | 변동성 배율 하한 | 아무리 변동성이 커도 이 비율 밑으로는 줄이지 않는다(최소 1주는 유지) |
 | **`EXTREME_GROWTH_REGIME_NEUTRAL_SCALE`** | 선택 | `0.5` | 중립장 비중 배율 | `MARKET_REGIME_ENTRY_MODE=not_bear`일 때 NEUTRAL 국가가 있으면 이 배율로 축소 진입 |
+| **`DASHBOARD_ACCESS_CODE_SHA256`** | 선택(외부 공개 시 권장) | - | 대시보드 접속 코드의 SHA-256 해시 | `echo -n '내코드' \| sha256sum` 결과의 64자리. 설정하면 계좌 정보가 나오기 전에 접속 코드를 묻는다 |
+| **`DASHBOARD_ACCESS_CODE`** | 선택 | - | 대시보드 접속 코드 평문 | 해시 값이 없을 때만 사용. 둘 다 비우면 게이트 꺼짐 |
+| **`DASHBOARD_ALLOW_LIVE_RESET`** | 선택 | `false` | 대시보드 '실전 손익 초기화'(실거래 DB 삭제) 허용 | 켜도 삭제 전에 `data/backup/`에 백업한다 |
+| **`BOT_WATCHDOG_TIMEOUT`** | 선택 | `600` | 메인 루프 멈춤 감지 시간(초) | 넘기면 봇이 스스로 종료하고 Docker restart 정책으로 재시작. `0`이면 끔 |
+| **`KIS_TOKEN_TIMEOUT`** | 선택 | `10` | KIS 접근토큰 발급 요청 타임아웃(초) | |
+| **`RISK_STATE_FILE`** | 선택 | `data/risk_state_{mock\|real}.json` | 리스크 상태 저장 파일 | 일일 손실·연속 손실 정지·손절 쿨다운·당일 거래 종목을 저장해 재시작 후에도 유지 |
 
 *참고: 전략 설정, 대상 종목, 미국 주식 유니버스 및 투자 금액 등 모든 설정은 `.env` 파일에서 수정합니다.*

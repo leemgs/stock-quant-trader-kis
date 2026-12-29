@@ -839,6 +839,8 @@ def get_account_balance():
 # ── 로그 파일 tail (전체 읽기 방지) ────────────────────────────────────────────
 def get_recent_logs(log_path="logs/trading.log", num_lines=30):
     """파일 끝에서부터 역방향으로 읽어 전체 파일 메모리 로드를 방지한다."""
+    if num_lines <= 0:
+        return []
     if not os.path.exists(log_path):
         return ["로그 파일이 존재하지 않습니다."]
     try:
@@ -856,15 +858,15 @@ def get_recent_logs(log_path="logs/trading.log", num_lines=30):
                 chunk = f.read(read_size) + remainder
                 chunk_lines = chunk.split(b"\n")
                 remainder = chunk_lines[0]
-                lines = chunk_lines[1:] + lines
-            if remainder:
-                lines = [remainder] + lines
-            result = []
-            for line in lines:
-                decoded = line.decode("utf-8", errors="replace").strip()
-                if decoded:
-                    result.append(decoded)
-            return result[-num_lines:]
+                # Count displayable lines, not newline separators or blank lines.
+                decoded = [line.decode("utf-8", errors="replace").strip()
+                           for line in chunk_lines[1:]]
+                lines = [line for line in decoded if line] + lines
+            if pos == 0 and remainder:
+                first_line = remainder.decode("utf-8", errors="replace").strip()
+                if first_line:
+                    lines.insert(0, first_line)
+            return lines[-num_lines:]
     except Exception as e:
         return [f"로그를 읽는 중 오류가 발생했습니다: {str(e)}"]
 

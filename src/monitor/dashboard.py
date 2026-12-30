@@ -236,6 +236,12 @@ st.markdown(
         .build-badge.warn { color:#dc2626 !important; border-color:#ef4444; background:#fef2f2; }
         .build-badge.unknown { color:#64748b !important; }
         .build-badge svg { flex:none; }
+        .topbar-live { display:inline-flex; align-items:center; gap:.4rem; color:#a7f3d0; font-size:.7rem;
+                       font-weight:700; white-space:nowrap; }
+        /* 메뉴 줄: 메뉴(넓게) + 새로고침 선택(좁게)을 모바일에서도 한 줄로 */
+        div[data-testid="stHorizontalBlock"]:has(div[role="radiogroup"]) { flex-wrap:nowrap !important; gap:.5rem; align-items:center; }
+        div[data-testid="stHorizontalBlock"]:has(div[role="radiogroup"]) > div[data-testid="column"]:first-child { flex:1 1 auto !important; min-width:0 !important; width:auto !important; }
+        div[data-testid="stHorizontalBlock"]:has(div[role="radiogroup"]) > div[data-testid="column"]:last-child { flex:0 0 7.2rem !important; min-width:7.2rem !important; width:7.2rem !important; }
         /* 가로 메뉴: 라디오를 알약 모양 탭으로 */
         div[data-testid="stRadio"] div[role="radiogroup"], .stRadio div[role="radiogroup"] {
             display:flex; flex-wrap:wrap; gap:.35rem; }
@@ -258,6 +264,7 @@ st.markdown(
             .topbar { padding:.5rem .65rem; border-radius:13px; }
             .topbar-caption { display:none; }
             .topbar-link { display:none; }
+            div[data-testid="stHorizontalBlock"]:has(div[role="radiogroup"]) > div[data-testid="column"]:last-child { flex:0 0 5.6rem !important; min-width:5.6rem !important; width:5.6rem !important; }
             /* 모바일: 메뉴를 한 줄 가로 스크롤로 */
             div[data-testid="stRadio"] div[role="radiogroup"], .stRadio div[role="radiogroup"] {
                 flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:.25rem; }
@@ -469,7 +476,7 @@ STOCK_NAMES = {
     "NVDA": "NVIDIA"
 }
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=300)
 def get_stock_name(code: str) -> str:
     if not code:
         return ""
@@ -477,25 +484,16 @@ def get_stock_name(code: str) -> str:
     if code_str in STOCK_NAMES:
         return STOCK_NAMES[code_str]
     
-    # API 동적 조회 시도 (한국 주식인 경우)
-    if code_str.isdigit() and len(code_str) == 6:
-        try:
-            broker = get_broker(
-                os.getenv('KIS_APP_KEY', ''),
-                os.getenv('KIS_APP_SECRET', ''),
-                os.getenv('KIS_ACCOUNT_NO', ''),
-                os.getenv('KIS_ACCOUNT_SUFFIX', '01'),
-                os.getenv('KIS_VIRTUAL_TRADING', 'true').lower() == 'true'
-            )
-            if broker:
-                res = broker.api.fetch_price(code_str)
-                if isinstance(res, dict) and 'output' in res:
-                    name = res['output'].get('hts_kor_isnm')
-                    if name:
-                        return name
-        except Exception:
-            pass
-            
+    # 화면을 그리는 중에는 KIS를 호출하지 않는다(첫 접속 지연 원인).
+    # 대신 잔고 캐시(data/balance_cache.json)에 담긴 종목명을 쓴다.
+    try:
+        import json as _json
+        with open("data/balance_cache.json", "r", encoding="utf-8") as _f:
+            for _p in (_json.load(_f).get("positions") or []):
+                if str(_p.get("code", "")).strip() == code_str and _p.get("name"):
+                    return _p["name"]
+    except Exception:
+        pass
     return code_str
 
 # ── 시장 국면 (지수 200일선 기준) ────────────────────────────────────────────
@@ -507,12 +505,6 @@ MARKET_REGIME_INDICES = [
     {"flag": "🇭🇰", "name": "홍콩 HSI", "symbol": "^HSI"},
     {"flag": "🇯🇵", "name": "일본 Nikkei225", "symbol": "^N225"},
 ]
-
-# 지수별 마지막 정상 조회값 캐시 (성공만 저장). 프로세스 수명 동안 유지.
-#   symbol -> {"price", "ma", "diff_pct", "is_bull", "time"}
-# 실패 결과는 캐시하지 않으므로, 일시적 오류는 다음 새로고침에서 곧바로 재시도된다.
-_MARKET_REGIME_CACHE = {}
-_MARKET_REGIME_GOOD_TTL = 3600  # 정상값 유효시간(초): 200일선은 하루 단위로 변하므로 1시간이면 충분
 
 def _fetch_index_closes(symbol: str):
     """야후 파이낸스 차트 API를 requests로 직접 호출하여 일봉 종가 리스트를 반환.
@@ -527,7 +519,7 @@ def _fetch_index_closes(symbol: str):
     for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
         url = f"https://{host}/v8/finance/chart/{symbol}?range=1y&interval=1d"
         try:
-            resp = requests.get(url, headers=headers, timeout=10)
+            resp = requests.get(url, headers=headers, timeout=6)
             resp.raise_for_status()
             data = resp.json()
             result = (data.get("chart", {}).get("result") or [None])[0]
@@ -546,24 +538,11 @@ def _fetch_index_closes(symbol: str):
 def _fetch_index_yfinance(symbol: str):
     """폴백: yfinance로 종가 리스트 조회."""
     import yfinance as yf
-    hist = yf.Ticker(symbol).history(period="1y")
+    hist = yf.Ticker(symbol).history(period="1y", timeout=6)
     closes = hist["Close"].dropna() if hist is not None and "Close" in hist else None
     if closes is not None and len(closes) >= 2:
         return [float(c) for c in closes.tolist()]
     raise ValueError("yfinance 종가 데이터 부족")
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def _fetch_index_closes_cached(symbol: str):
-    """지수 일봉 종가를 1시간 동안 캐시한다.
-
-    Streamlit은 30초 자동 새로고침마다 스크립트를 다시 실행하므로, 캐시가 없으면
-    매번 야후 파이낸스에 4개 지수를 다시 요청해 레이트리밋에 걸리기 쉽다.
-    직접 차트 API 조회가 실패할 때만 yfinance로 폴백한다.
-    """
-    try:
-        return _fetch_index_closes(symbol)
-    except Exception:
-        return _fetch_index_yfinance(symbol)
 
 def _load_regime_fallback():
     """GitHub Actions가 주기적으로 갱신하는 docs/data/market_regime.json을
@@ -582,75 +561,106 @@ def _load_regime_fallback():
     except Exception:
         return {}, None
 
-def get_market_regime(ma_window: int = 200, force: bool = False):
-    """주요 글로벌 지수의 200일선 대비 등락률로 상승장/하락장을 판정한다.
+def _fetch_closes_raw(symbol: str):
+    """직접 차트 API → 실패 시 yfinance. (백그라운드 스레드용, st 캐시 미사용)"""
+    try:
+        return _fetch_index_closes(symbol)
+    except Exception:
+        return _fetch_index_yfinance(symbol)
 
-    반환: [{flag, name, symbol, price, ma, diff_pct, is_bull, ok, stale,
-            error, as_of}, ...]
-    - 지수 조회는 1시간 캐시(정상값만). force=True면 캐시를 비우고 재조회.
-    - 조회 실패 시 직전 정상값 → docs/data/market_regime.json 순으로 재사용(stale=True).
+
+def _compute_market_regime(ma_window: int = 200, previous=None):
+    """4개 지수를 동시에(병렬) 조회해 200일선 대비 국면을 계산한다.
+
+    예전에는 지수 4개를 차례로(각 최대 10초, 실패 시 느린 yfinance 폴백까지) 조회했고,
+    실패한 결과는 캐시하지 않아 야후가 막히면 매 접속마다 처음부터 다시 기다렸다.
     """
-    import time as _time
-    results = []
-    now = _time.time()
+    from concurrent.futures import ThreadPoolExecutor
     kst_tz = timezone(timedelta(hours=9))
     now_label = datetime.now(kst_tz).strftime("%m-%d %H:%M") + " KST"
-    if force:
-        try:
-            _fetch_index_closes_cached.clear()
-        except Exception:
-            pass
+    prev_rows = {r["symbol"]: r for r in (previous or []) if r.get("ok") and not r.get("stale")}
     fallback_rows, fallback_as_of = _load_regime_fallback()
 
+    symbols = [item["symbol"] for item in MARKET_REGIME_INDICES]
+    outcomes = {}
+    with ThreadPoolExecutor(max_workers=len(symbols)) as pool:
+        futures = {sym: pool.submit(_fetch_closes_raw, sym) for sym in symbols}
+        for sym, fut in futures.items():
+            try:
+                outcomes[sym] = (fut.result(timeout=20), None)
+            except Exception as e:  # noqa: BLE001
+                outcomes[sym] = (None, e)
+
+    results = []
     for item in MARKET_REGIME_INDICES:
         symbol = item["symbol"]
         row = {**item, "price": None, "ma": None, "diff_pct": None,
                "is_bull": None, "ok": False, "stale": False, "error": None,
                "as_of": None}
-
-        cached = _MARKET_REGIME_CACHE.get(symbol)
-        # 신선한 정상 캐시가 있으면 그대로 사용
-        if not force and cached and now - cached["time"] < _MARKET_REGIME_GOOD_TTL:
-            row.update({k: cached[k] for k in ("price", "ma", "diff_pct", "is_bull")})
-            row["ok"] = True
-            row["as_of"] = cached.get("as_of")
-            results.append(row)
-            continue
-
+        closes, err = outcomes[symbol]
         try:
-            closes = _fetch_index_closes_cached(symbol)
+            if err is not None:
+                raise err
             price = float(closes[-1])
             window = min(ma_window, len(closes))
             ma = float(sum(closes[-window:]) / window)
             diff_pct = ((price - ma) / ma * 100) if ma else 0.0
-            payload = {"price": price, "ma": ma, "diff_pct": diff_pct, "is_bull": price >= ma}
-            _MARKET_REGIME_CACHE[symbol] = {**payload, "time": now, "as_of": now_label}
-            row.update(payload)
-            row["ok"] = True
-            row["as_of"] = now_label
-        except Exception as e:
-            err = str(e)[:120]
+            row.update({"price": price, "ma": ma, "diff_pct": diff_pct, "is_bull": price >= ma,
+                        "ok": True, "as_of": now_label})
+        except Exception as e:  # noqa: BLE001
             print(f"Market regime fetch error ({symbol}): {e}")
-            if cached:  # 직전 정상값 재사용(다소 오래되었을 수 있음)
-                row.update({k: cached[k] for k in ("price", "ma", "diff_pct", "is_bull")})
-                row["ok"] = True
-                row["stale"] = True
-                row["as_of"] = cached.get("as_of")
+            prev = prev_rows.get(symbol)
+            if prev:  # 직전 정상값 재사용(다소 오래되었을 수 있음)
+                row.update({k: prev[k] for k in ("price", "ma", "diff_pct", "is_bull")})
+                row.update({"ok": True, "stale": True, "as_of": prev.get("as_of")})
             elif symbol in fallback_rows:
                 fb = fallback_rows[symbol]
                 row.update({
-                    "price": float(fb.get("price")),
-                    "ma": float(fb.get("ma")),
-                    "diff_pct": float(fb.get("diff_pct")),
-                    "is_bull": bool(fb.get("is_bull")),
+                    "price": float(fb.get("price")), "ma": float(fb.get("ma")),
+                    "diff_pct": float(fb.get("diff_pct")), "is_bull": bool(fb.get("is_bull")),
+                    "ok": True, "stale": True, "as_of": fallback_as_of,
                 })
-                row["ok"] = True
-                row["stale"] = True
-                row["as_of"] = fallback_as_of
             else:
-                row["error"] = err
+                row["error"] = str(e)[:120]
         results.append(row)
     return results
+
+
+def _regime_from_fallback_only():
+    """백그라운드 조회가 아직 끝나지 않았을 때 보여 줄 값(GitHub Actions 갱신 JSON)."""
+    fallback_rows, fallback_as_of = _load_regime_fallback()
+    results = []
+    for item in MARKET_REGIME_INDICES:
+        row = {**item, "price": None, "ma": None, "diff_pct": None, "is_bull": None,
+               "ok": False, "stale": False, "error": "지수 조회 중입니다", "as_of": None}
+        fb = fallback_rows.get(item["symbol"])
+        if fb:
+            row.update({
+                "price": float(fb.get("price")), "ma": float(fb.get("ma")),
+                "diff_pct": float(fb.get("diff_pct")), "is_bull": bool(fb.get("is_bull")),
+                "ok": True, "stale": True, "error": None, "as_of": fallback_as_of,
+            })
+        results.append(row)
+    return results
+
+
+def get_market_regime(ma_window: int = 200, force: bool = False):
+    """주요 글로벌 지수의 200일선 대비 등락률로 상승장/하락장을 판정한다.
+
+    반환: [{flag, name, symbol, price, ma, diff_pct, is_bull, ok, stale,
+            error, as_of}, ...]
+    - 조회는 백그라운드에서 하고 결과를 30분 보관한다. 첫 접속에서는 최대 1.5초만
+      기다리고, 그때까지 없으면 docs/data/market_regime.json 값을 먼저 보여 준다.
+    - force=True(새로고침 버튼)면 새로 조회하고 최대 20초 기다린다.
+    """
+    key = f"market_regime_{ma_window}"
+    previous = _BG.peek(key)  # 현재 보관값 (직전 정상값 재사용용)
+    if force:
+        _BG.clear(key)
+    value, _ = _BG.get(key, lambda: _compute_market_regime(ma_window, previous),
+                       ttl=1800, wait=20.0 if force else 1.5, retry_after=120)
+    return value if value else _regime_from_fallback_only()
+
 
 def render_market_regime_table(regimes):
     """시장 국면 표를 HTML로 렌더링."""
@@ -758,9 +768,21 @@ def get_data(_db_path: str):
     except Exception:
         return pd.DataFrame()
 
-@st.cache_resource
+from core.bg_cache import singleton as _singleton  # noqa: E402
+
+
 def get_broker(app_key, app_secret, account_no, account_suffix, is_virtual):
-    """KISBroker 인스턴스를 프로세스 수명 동안 한 번만 생성한다. 설정이 변경되면 새로 생성한다."""
+    """KISBroker 인스턴스를 프로세스 수명 동안 한 번만 생성한다. 설정이 변경되면 새로 생성한다.
+
+    백그라운드 스레드(잔고 갱신)에서도 부르므로 st.cache_resource 대신 잠금이 있는
+    프로세스 전역 캐시를 쓴다. 생성에 실패하면 캐시하지 않아 다음 호출에서 다시 시도한다.
+    """
+    key = ("kis_broker", app_key, app_secret, account_no, account_suffix, is_virtual)
+    return _singleton(key, lambda: _create_broker(app_key, app_secret, account_no,
+                                                  account_suffix, is_virtual))
+
+
+def _create_broker(app_key, app_secret, account_no, account_suffix, is_virtual):
     try:
         from broker.kis_api import KISBroker
         config = {
@@ -793,15 +815,83 @@ def _short_balance_error(detail) -> str:
     return "KIS 잔고 조회에 실패했습니다"
 
 
-# ── 계좌 잔고 조회 (캐시 TTL=10초) ────────────────────────────────────────────
+# ── 계좌 잔고 조회 ─────────────────────────────────────────────────────────────
+# 첫 접속 지연의 주원인: 잔고 캐시 파일이 2분보다 오래되면(장 마감 후·주말에는 봇이
+# 갱신하지 않으므로 항상) 화면을 그리기 전에 KIS 잔고 API를 동기 호출했고, 대시보드
+# 프로세스의 첫 호출에서는 KIS 브로커 생성(토큰 확인)까지 기다렸다.
+# 이제 캐시 파일이 있으면 그 값을 바로 보여 주고, KIS 조회는 백그라운드에서 한다.
+# 캐시 파일이 아예 없을 때(최초 1회)만 화면에서 최대 8초 기다린다.
+from core.bg_cache import BG as _BG  # noqa: E402
+
+_BALANCE_CACHE_FILE = "data/balance_cache.json"
+
+
+def _read_balance_cache():
+    """(cached{cash,total_assets}, cached_at datetime, positions, updated_at str) 또는 Nones."""
+    import json
+    if not os.path.exists(_BALANCE_CACHE_FILE):
+        return None, None, None, None
+    try:
+        with open(_BALANCE_CACHE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        cached_at = datetime.strptime(data.get("updated_at"), "%Y-%m-%d %H:%M:%S")
+        cached = {'cash': int(data['cash']), 'total_assets': int(data['total_assets'])}
+        return cached, cached_at, normalize_positions(data.get('positions')), data.get('updated_at')
+    except Exception:
+        return None, None, None, None
+
+
+def _refresh_balance_from_kis():
+    """KIS 잔고를 조회해 캐시 파일을 갱신한다. 실패 시 예외. (백그라운드 스레드에서 실행)"""
+    import json
+    _, _, cached_positions, _ = _read_balance_cache()
+    broker = get_broker(
+        os.getenv('KIS_APP_KEY', ''),
+        os.getenv('KIS_APP_SECRET', ''),
+        os.getenv('KIS_ACCOUNT_NO', ''),
+        os.getenv('KIS_ACCOUNT_SUFFIX', '01'),
+        os.getenv('KIS_VIRTUAL_TRADING', 'true').lower() == 'true'
+    )
+    if broker is None:
+        return {'unconfigured': True}
+    res = broker.api.fetch_balance()
+    parsed = parse_kis_balance_response(res)
+    if not (parsed and parsed.get('total_assets') is not None and parsed.get('cash') is not None):
+        if isinstance(res, dict) and res.get('rt_cd') == '0':
+            raise RuntimeError("응답 데이터가 비어 있습니다")
+        raise RuntimeError(res.get('msg1', '조회 실패') if isinstance(res, dict) else '응답 오류')
+    positions = normalize_positions(parsed['positions']) or []
+    updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # KIS 잔고 응답에는 봇의 청산 계획(목표가·손절가)이 없으므로,
+    # 직전 캐시에 같은 종목의 계획이 있으면 유지한다(대시보드가 덮어쓰지 않게).
+    prev_plan = {p['code']: p for p in (cached_positions or []) if p.get('code')}
+    for pos in positions:
+        old = prev_plan.get(pos['code'])
+        if not old:
+            continue
+        if not pos.get('name') and old.get('name'):
+            pos['name'] = old['name']
+        for key in ('target_price', 'stop_price', 'trail_stop', 'plan_granularity'):
+            if pos.get(key) is None and old.get(key) is not None:
+                pos[key] = old[key]
+    os.makedirs(os.path.dirname(_BALANCE_CACHE_FILE), exist_ok=True)
+    tmp = f"{_BALANCE_CACHE_FILE}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"cash": parsed['cash'], "total_assets": parsed['total_assets'],
+                   "updated_at": updated_at, "positions": positions},
+                  f, ensure_ascii=False, indent=4)
+    os.replace(tmp, _BALANCE_CACHE_FILE)
+    return {'unconfigured': False}
+
+
 @st.cache_data(ttl=10)
 def get_account_balance():
-    """계좌 잔고를 조회한다. 실패하더라도 항상 dict를 반환한다.
+    """계좌 잔고를 반환한다. 실패하더라도 항상 dict를 반환한다.
 
     반환 키
       cash / total_assets : 금액. 알 수 없으면 None
-      status : 'live'         정상 조회(또는 2분 이내 캐시)
-               'stale'        조회 실패 → 과거 캐시 값으로 대체 표시
+      status : 'live'         정상(2분 이내 값, 또는 갱신 중인 10분 이내 값)
+               'stale'        최신 조회 실패 또는 오래된 값
                'error'        조회 실패 + 캐시도 없음
                'unconfigured' API 키 미설정
       as_of  : stale일 때 그 값의 기준 시각
@@ -809,91 +899,40 @@ def get_account_balance():
       positions : 보유 포지션 목록(정규화됨). 알 수 없으면 None
       updated_at : 값이 기록된 시각 문자열
     """
-    import json
-    cache_file = "data/balance_cache.json"
+    cached, cached_at, cached_positions, updated_at = _read_balance_cache()
+    age = (datetime.now() - cached_at).total_seconds() if cached_at else None
 
-    # 1. 로컬 캐시 파일 조회 — 신선하면 그대로 쓰고, 오래됐어도 폴백용으로 들고 간다.
-    cached, cached_at, cached_positions = None, None, None
-    if os.path.exists(cache_file):
-        try:
-            with open(cache_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            cached_at = datetime.strptime(data.get("updated_at"), "%Y-%m-%d %H:%M:%S")
-            cached = {'cash': int(data['cash']), 'total_assets': int(data['total_assets'])}
-            cached_positions = normalize_positions(data.get('positions'))
-            if (datetime.now() - cached_at).total_seconds() < 120:
-                return {**cached, 'positions': cached_positions, 'status': 'live',
-                        'as_of': None, 'reason': '',
-                        'updated_at': data.get('updated_at')}
-        except Exception:
-            cached, cached_at, cached_positions = None, None, None
+    if cached is not None and age is not None and age < 120:
+        return {**cached, 'positions': cached_positions, 'status': 'live',
+                'as_of': None, 'reason': '', 'updated_at': updated_at}
 
-    def _fallback(detail):
-        """API 실패 시: 캐시가 있으면 '오래된 값'으로라도 보여주는 편이 낫다."""
-        reason = _short_balance_error(detail)
-        print(f"Error fetching account balance: {detail}")
-        if cached:
-            return {**cached, 'positions': cached_positions, 'status': 'stale',
-                    'as_of': cached_at.strftime("%m-%d %H:%M"), 'reason': reason,
-                    'updated_at': cached_at.strftime("%Y-%m-%d %H:%M:%S")}
-        return {'cash': None, 'total_assets': None, 'positions': None, 'status': 'error',
-                'as_of': None, 'reason': reason, 'updated_at': None}
+    # 오래됐거나 없음 → 백그라운드 갱신. 캐시가 없을 때만 잠시 기다린다.
+    result, _ = _BG.get("kis_balance", _refresh_balance_from_kis, ttl=60,
+                        wait=0 if cached is not None else 8.0, retry_after=60)
+    if result and result.get('unconfigured') and cached is None:
+        return {'cash': None, 'total_assets': None, 'positions': None,
+                'status': 'unconfigured', 'as_of': None,
+                'reason': 'KIS 앱키·시크릿이 설정되지 않았습니다', 'updated_at': None}
+    # 갱신이 막 끝났으면 새 파일을 다시 읽는다
+    cached2, cached_at2, positions2, updated_at2 = _read_balance_cache()
+    if cached2 is not None:
+        cached, cached_at, cached_positions, updated_at = cached2, cached_at2, positions2, updated_at2
+        age = (datetime.now() - cached_at).total_seconds()
 
-    # 2. 캐시가 없거나 오래되었으면 KIS API 직접 호출
-    try:
-        broker = get_broker(
-            os.getenv('KIS_APP_KEY', ''),
-            os.getenv('KIS_APP_SECRET', ''),
-            os.getenv('KIS_ACCOUNT_NO', ''),
-            os.getenv('KIS_ACCOUNT_SUFFIX', '01'),
-            os.getenv('KIS_VIRTUAL_TRADING', 'true').lower() == 'true'
-        )
-        if broker is None:
-            return {'cash': None, 'total_assets': None, 'positions': None,
-                    'status': 'unconfigured', 'as_of': None,
-                    'reason': 'KIS 앱키·시크릿이 설정되지 않았습니다', 'updated_at': None}
-        res = broker.api.fetch_balance()
-        parsed = parse_kis_balance_response(res)
-        if parsed and parsed.get('total_assets') is not None and parsed.get('cash') is not None:
-            cash = parsed['cash']
-            total_assets = parsed['total_assets']
-            positions = normalize_positions(parsed['positions']) or []
-            updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            # KIS 잔고 응답에는 봇의 청산 계획(목표가·손절가)이 없으므로,
-            # 직전 캐시에 같은 종목의 계획이 있으면 유지한다(대시보드가 덮어쓰지 않게).
-            prev_plan = {p['code']: p for p in (cached_positions or []) if p.get('code')}
-            for pos in positions:
-                old = prev_plan.get(pos['code'])
-                if not old:
-                    continue
-                if not pos.get('name') and old.get('name'):
-                    pos['name'] = old['name']
-                for key in ('target_price', 'stop_price', 'trail_stop', 'plan_granularity'):
-                    if pos.get(key) is None and old.get(key) is not None:
-                        pos[key] = old[key]
-
-            # 다음 조회를 위해 파일에도 저장 (포지션 포함)
-            try:
-                os.makedirs(os.path.dirname(cache_file), exist_ok=True)
-                with open(cache_file, "w", encoding="utf-8") as f:
-                    json.dump({
-                        "cash": cash,
-                        "total_assets": total_assets,
-                        "updated_at": updated_at,
-                        "positions": positions,
-                    }, f, ensure_ascii=False, indent=4)
-            except Exception:
-                pass
-
-            return {'cash': cash, 'total_assets': total_assets, 'positions': positions,
-                    'status': 'live', 'as_of': None, 'reason': '',
-                    'updated_at': updated_at}
-        if isinstance(res, dict) and res.get('rt_cd') == '0':
-            return _fallback("응답 데이터가 비어 있습니다")
-        msg = res.get('msg1', '조회 실패') if isinstance(res, dict) else '응답 오류'
-        return _fallback(msg)
-    except Exception as e:
-        return _fallback(e)
+    err = _BG.last_error("kis_balance")
+    if err:
+        print(f"Error fetching account balance: {err}")
+    if cached is not None:
+        if age < 120 or (age < 600 and not err):
+            return {**cached, 'positions': cached_positions, 'status': 'live',
+                    'as_of': None, 'reason': '', 'updated_at': updated_at}
+        reason = _short_balance_error(err) if err else "잔고를 갱신하는 중입니다"
+        return {**cached, 'positions': cached_positions, 'status': 'stale',
+                'as_of': cached_at.strftime("%m-%d %H:%M"), 'reason': reason,
+                'updated_at': updated_at}
+    return {'cash': None, 'total_assets': None, 'positions': None, 'status': 'error',
+            'as_of': None, 'reason': _short_balance_error(err or "잔고 조회 대기 중"),
+            'updated_at': None}
 
 # ── 로그 파일 tail (전체 읽기 방지) ────────────────────────────────────────────
 def get_recent_logs(log_path="logs/trading.log", num_lines=30):
@@ -1152,9 +1191,12 @@ def _dashboard_start_commit():
     return read_git_commit(_APP_DIR)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
 def _github_build_status(running, repo):
-    return check_against_github(running, repo)
+    """GitHub 비교는 백그라운드에서 하고 5분 보관한다. 첫 접속에서는 1초만 기다린다."""
+    value, _ = _BG.get(f"github_build_{running}_{repo}",
+                       lambda: check_against_github(running, repo, timeout=4.0),
+                       ttl=300, wait=1.0, retry_after=60)
+    return value or {"state": "unknown", "latest": None, "detail": "GitHub 최신 커밋을 확인하는 중입니다"}
 
 
 _ICON_OK = ("<svg width='16' height='16' viewBox='0 0 24 24' fill='none' aria-label='정상'>"
@@ -1212,6 +1254,7 @@ st.markdown(
         <span class="topbar-caption">AI TRADING SYSTEM</span>
       </a>
       <div class="topbar-right">
+        <span class="topbar-live"><span class="live-dot"></span>{now.strftime('%m.%d %H:%M')}</span>
         <a class="topbar-link" href="https://leemgs.github.io/stock-quant-trader-kis/" target="_blank">🏠 홈페이지</a>
         <a class="topbar-link" href="https://apiportal.koreainvestment.com/" target="_blank">🏦 KIS API</a>
         {_badge_html}
@@ -1310,12 +1353,6 @@ _holding_note = f" · 보유 {held_positions_count}종목" if balance_positions_
 
 st.markdown(
     f"""
-<div class="hero-panel">
-  <div class="hero-eyebrow">QUANTITATIVE INVESTMENT COMMAND CENTER</div>
-  <h1 class="hero-title">데이터가 이끄는 더 선명한 투자</h1>
-  <p class="hero-copy">시장 신호부터 거래 성과, AI 인사이트까지 하나의 실시간 워크스페이스에서 확인하세요.</p>
-  <div class="hero-meta"><span class="live-dot"></span> LIVE · {now.strftime('%Y.%m.%d %H:%M')} KST</div>
-</div>
 <div class="kpi-grid">
   <div class="kpi-card"><div class="kpi-label">▦ Total Trades</div><div class="kpi-value">{total_trades:,}<small style="font-size:.7rem;color:#64748b"> 건</small></div><div class="kpi-note">매수 {buy_count} · 매도 {sell_count} · 미체결 {unfilled_buy + unfilled_sell}{_holding_note}</div></div>
   <div class="kpi-card"><div class="kpi-label">◎ Win Rate</div><div class="kpi-value">{_win_value_html}</div><div class="kpi-note">{_win_note}</div></div>

@@ -22,3 +22,14 @@ class DashboardAuthTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionTokenTest(unittest.TestCase):
+    def test_token_roundtrip_and_change(self):
+        from src.core.dashboard_auth import check_session_token, session_token
+        tok = session_token("abc123", "")
+        self.assertTrue(check_session_token(tok, "abc123", ""))
+        self.assertFalse(check_session_token(tok, "other", ""))
+        self.assertFalse(check_session_token("", "abc123", ""))
+        self.assertNotIn("abc123", tok)
+        self.assertTrue(check_session_token(None, "", ""))

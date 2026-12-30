@@ -17,6 +17,7 @@ from core.macro_collector import MacroCollector
 from core.market_regime import MarketRegimeFilter
 from core.market_session import get_market_status, off_hours_key, off_hours_reason
 from core.runtime_state import Heartbeat
+from core.build_info import read_git_commit, write_runtime_info
 from strategies.volatility_breakout import VolatilityBreakout
 from strategies.mean_reversion import MeanReversion
 from strategies.trend_following import TrendFollowing
@@ -166,6 +167,10 @@ def main():
     # 1. 시스템 초기화
     print("🚀 Antigravity Quant Trader (KIS Edition) 시스템 시동 중...")
     is_virtual = config['auth']['kis_virtual_trading']
+    # 대시보드가 '지금 실행 중인 커밋'을 표시할 수 있도록 시작 시점의 커밋을 기록한다.
+    _commit = read_git_commit(os.path.dirname(os.path.abspath(__file__)))
+    write_runtime_info("data/bot_runtime.json", _commit, "mock" if is_virtual else "real")
+    logging.info(f"🧾 실행 커밋: {_commit[:7] if _commit else '알 수 없음'}")
     db_path = "data/trading_history_mock.db" if is_virtual else "data/trading_history_real.db"
     db = TradeDatabase(db_path=db_path)
     notifier = SlackNotifier(config['auth']['slack_bot_token'], config['auth']['slack_channel_id'])

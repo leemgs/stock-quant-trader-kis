@@ -30,31 +30,8 @@ st.set_page_config(
     layout="wide",
     # auto: 데스크톱에서는 펼침, 모바일(작은 화면)에서는 접힌 상태로 시작해
     # 본문을 가리지 않고 메뉴 버튼(☰)으로 열 수 있게 한다.
-    initial_sidebar_state="auto",
+    initial_sidebar_state="collapsed",
 )
-
-# ── 접속 코드 게이트 ──────────────────────────────────────────────────────────
-# 외부에서 열람하는 대시보드이므로 계좌 정보가 나오기 전에 접속 코드를 확인한다.
-# 코드는 .env의 DASHBOARD_ACCESS_CODE_SHA256(권장) 또는 DASHBOARD_ACCESS_CODE로 받는다.
-# 둘 다 비어 있으면 게이트는 꺼진다(기존 동작).
-from core.dashboard_auth import check_access_code, expected_digest  # noqa: E402
-
-_ACCESS_PLAIN = os.getenv('DASHBOARD_ACCESS_CODE', '')
-_ACCESS_SHA256 = os.getenv('DASHBOARD_ACCESS_CODE_SHA256', '')
-if expected_digest(_ACCESS_PLAIN, _ACCESS_SHA256) is not None and not st.session_state.get('_access_ok'):
-    st.markdown("### 🔒 접속 코드")
-    with st.form("access_gate", clear_on_submit=True):
-        _entered = st.text_input("접속 코드를 입력하세요", type="password")
-        _submitted = st.form_submit_button("확인")
-    if _submitted:
-        if check_access_code(_entered, _ACCESS_PLAIN, _ACCESS_SHA256):
-            st.session_state['_access_ok'] = True
-            st.rerun()
-        else:
-            import time as _time
-            _time.sleep(1.0)  # 무차별 대입 속도 제한
-            st.error("접속 코드가 맞지 않습니다.")
-    st.stop()
 
 # 앱 전체 디자인 시스템. Streamlit의 동작은 유지하면서 카드, 내비게이션, 차트
 # 컨테이너를 하나의 현대적인 인포그래픽 언어로 통일한다.
@@ -235,6 +212,58 @@ st.markdown(
             .table-scroll table { min-width:440px; }
         }
         @media (max-width: 360px) { .kpi-grid { grid-template-columns:1fr; } }
+        /* ── 상단 바 + 가로 메뉴 (좌측 사이드바 대체) ─────────────────────────── */
+        section[data-testid="stSidebar"], div[data-testid="collapsedControl"] { display:none !important; }
+        header[data-testid="stHeader"] { display:none !important; }
+        .block-container { padding-top: .9rem !important; }
+        .topbar { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap;
+                  background:var(--navy); border-radius:16px; padding:.55rem .85rem; margin-bottom:.55rem;
+                  box-shadow:0 10px 28px rgba(15,23,42,.12); }
+        .topbar-brand { display:flex; align-items:center; gap:.5rem; text-decoration:none !important; }
+        .topbar-name { color:#fff; font-weight:800; font-size:1rem; }
+        .topbar-caption { color:#7dd3fc; font-size:.58rem; font-weight:700; letter-spacing:.12em; }
+        .topbar-right { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; justify-content:flex-end; }
+        .topbar-link { color:#dbeafe !important; text-decoration:none !important; font-size:.72rem; font-weight:700;
+                       padding:.3rem .6rem; border-radius:999px; border:1px solid rgba(255,255,255,.14);
+                       background:rgba(255,255,255,.06); }
+        .topbar-link:hover { background:rgba(59,130,246,.25); }
+        .build-badge { display:inline-flex; align-items:center; gap:.38rem; text-decoration:none !important;
+                       font-size:.72rem; font-weight:800; padding:.28rem .6rem; border-radius:999px;
+                       background:#fff; border:2px solid #cbd5e1; }
+        .build-badge code { background:transparent; padding:0; font-size:.78rem; font-weight:800; color:inherit; }
+        .build-badge .build-label { font-weight:700; opacity:.8; }
+        .build-badge.ok { color:#15803d !important; border-color:#22c55e; }
+        .build-badge.warn { color:#dc2626 !important; border-color:#ef4444; background:#fef2f2; }
+        .build-badge.unknown { color:#64748b !important; }
+        .build-badge svg { flex:none; }
+        /* 가로 메뉴: 라디오를 알약 모양 탭으로 */
+        div[data-testid="stRadio"] div[role="radiogroup"], .stRadio div[role="radiogroup"] {
+            display:flex; flex-wrap:wrap; gap:.35rem; }
+        div[data-testid="stRadio"] label[data-baseweb="radio"], .stRadio label[data-baseweb="radio"] {
+            margin:0; padding:.38rem .8rem; border-radius:999px; background:#fff; border:1px solid var(--line);
+            box-shadow:0 2px 8px rgba(15,23,42,.04); transition:.15s ease; }
+        div[data-testid="stRadio"] label[data-baseweb="radio"] > div:first-child,
+        .stRadio label[data-baseweb="radio"] > div:first-child { display:none; }
+        div[data-testid="stRadio"] label[data-baseweb="radio"] p, .stRadio label[data-baseweb="radio"] p {
+            font-size:.8rem; font-weight:700; color:#334155; margin:0; white-space:nowrap; }
+        div[data-testid="stRadio"] label[data-baseweb="radio"]:hover, .stRadio label[data-baseweb="radio"]:hover {
+            border-color:#93c5fd; }
+        div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked),
+        .stRadio label[data-baseweb="radio"]:has(input:checked) {
+            background:linear-gradient(135deg,#2563eb,#06b6d4); border-color:transparent;
+            box-shadow:0 6px 16px rgba(2,132,199,.25); }
+        div[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) p,
+        .stRadio label[data-baseweb="radio"]:has(input:checked) p { color:#fff; }
+        @media (max-width: 768px) {
+            .topbar { padding:.5rem .65rem; border-radius:13px; }
+            .topbar-caption { display:none; }
+            .topbar-link { display:none; }
+            /* 모바일: 메뉴를 한 줄 가로 스크롤로 */
+            div[data-testid="stRadio"] div[role="radiogroup"], .stRadio div[role="radiogroup"] {
+                flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:.25rem; }
+            div[data-testid="stRadio"] label[data-baseweb="radio"], .stRadio label[data-baseweb="radio"] {
+                min-height:40px; display:flex; align-items:center; flex:none; }
+        }
     </style>
     """,
     unsafe_allow_html=True
@@ -326,6 +355,36 @@ def _set_query_param(key, value):
         st.experimental_set_query_params(**params)
     except Exception:
         pass
+
+# ── 접속 코드 게이트 ──────────────────────────────────────────────────────────
+# 외부에서 열람하는 대시보드이므로 계좌 정보가 나오기 전에 접속 코드를 확인한다.
+# 코드는 .env의 DASHBOARD_ACCESS_CODE_SHA256(권장) 또는 DASHBOARD_ACCESS_CODE로 받는다.
+# 둘 다 비어 있으면 게이트는 꺼진다(기존 동작).
+# 자동 새로고침은 페이지 전체를 리로드해 세션이 새로 시작되므로, 통과하면 접속 코드에서
+# 파생한 토큰을 URL(k=...)에 남겨 리로드 뒤에도 다시 묻지 않는다.
+from core.dashboard_auth import (  # noqa: E402
+    check_access_code, check_session_token, expected_digest, session_token)
+
+_ACCESS_PLAIN = os.getenv('DASHBOARD_ACCESS_CODE', '')
+_ACCESS_SHA256 = os.getenv('DASHBOARD_ACCESS_CODE_SHA256', '')
+if expected_digest(_ACCESS_PLAIN, _ACCESS_SHA256) is not None and not st.session_state.get('_access_ok'):
+    if check_session_token(_get_query_param("k"), _ACCESS_PLAIN, _ACCESS_SHA256):
+        st.session_state['_access_ok'] = True
+    else:
+        st.markdown("### 🔒 접속 코드")
+        with st.form("access_gate", clear_on_submit=True):
+            _entered = st.text_input("접속 코드를 입력하세요", type="password")
+            _submitted = st.form_submit_button("확인")
+        if _submitted:
+            if check_access_code(_entered, _ACCESS_PLAIN, _ACCESS_SHA256):
+                st.session_state['_access_ok'] = True
+                _set_query_param("k", session_token(_ACCESS_PLAIN, _ACCESS_SHA256))
+                st.rerun()
+            else:
+                import time as _time
+                _time.sleep(1.0)  # 무차별 대입 속도 제한
+                st.error("접속 코드가 맞지 않습니다.")
+        st.stop()
 
 # ── 환경변수 ────────────────────────────────────────────────────────────────────
 kis_account_no = os.getenv('KIS_ACCOUNT_NO', 'Unknown')
@@ -1061,7 +1120,7 @@ def render_positions_html(positions, summary, known, updated_at=None):
         "</div>"
     )
 
-# ── 네비게이션 메뉴 (섹션 선택) — 사이드바 최상단 배치 ────────────────────────
+# ── 네비게이션 메뉴 (섹션 선택) — 페이지 최상단 가로 메뉴 ──────────────────────
 # URL 쿼리 파라미터에 저장된 선택값으로 초기화하여 자동 새로고침에도 유지한다.
 _default_idx = 0
 _qp_view = _get_query_param("view")
@@ -1075,57 +1134,118 @@ if _qp_view is not None:
 if "nav_view" not in st.session_state:
     st.session_state["nav_view"] = MENU_ITEMS[_default_idx]
 
-# 좌측 브랜드 및 Home 링크 — 배포 호스트에 관계없이 현재 앱의 루트로 이동한다.
-st.sidebar.markdown(
-    """
-    <div class="brand-block">
-      <div class="brand-mark"><span class="brand-icon">↗</span><span>QuantFlow</span></div>
-      <div class="brand-caption">AI TRADING SYSTEM</div>
+# ── 실행 커밋 배지 (우측 상단) ───────────────────────────────────────────────
+# 봇이 시작할 때 data/bot_runtime.json에 남긴 커밋을 '실행 중인 커밋'으로 보고,
+# GitHub main 최신 커밋과 비교한다. 같으면(또는 이후 커밋이 데이터 자동 갱신뿐이면)
+# 녹색+정상 아이콘, 코드가 뒤처졌으면 빨간색+경고 아이콘, GitHub에 연결할 수 없으면
+# 회색으로 표시한다. GitHub 조회는 5분 캐시(비인증 API 한도: 시간당 60회).
+import html as _html  # noqa: E402
+from core.build_info import (  # noqa: E402
+    check_against_github, read_git_commit, read_github_repo, read_runtime_info)
+
+_APP_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+@st.cache_resource
+def _dashboard_start_commit():
+    """대시보드 프로세스가 시작될 때의 커밋 (봇 기록이 없을 때 대체값)."""
+    return read_git_commit(_APP_DIR)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _github_build_status(running, repo):
+    return check_against_github(running, repo)
+
+
+_ICON_OK = ("<svg width='16' height='16' viewBox='0 0 24 24' fill='none' aria-label='정상'>"
+            "<circle cx='12' cy='12' r='11' fill='#16a34a'/>"
+            "<path d='M7 12.5l3.2 3.2L17 9' stroke='#fff' stroke-width='2.4' "
+            "stroke-linecap='round' stroke-linejoin='round'/></svg>")
+_ICON_WARN = ("<svg width='16' height='16' viewBox='0 0 24 24' fill='none' aria-label='경고'>"
+              "<path d='M12 2.5L23 21.5H1L12 2.5z' fill='#dc2626'/>"
+              "<path d='M12 9v5.5' stroke='#fff' stroke-width='2.4' stroke-linecap='round'/>"
+              "<circle cx='12' cy='17.8' r='1.4' fill='#fff'/></svg>")
+_ICON_UNKNOWN = ("<svg width='16' height='16' viewBox='0 0 24 24' fill='none' aria-label='확인 불가'>"
+                 "<circle cx='12' cy='12' r='11' fill='#94a3b8'/>"
+                 "<path d='M9.5 9.3a2.6 2.6 0 115 .9c-.6.9-2 1.3-2 2.8' stroke='#fff' "
+                 "stroke-width='2.2' stroke-linecap='round'/>"
+                 "<circle cx='12.5' cy='17.3' r='1.3' fill='#fff'/></svg>")
+
+
+def _build_badge_html():
+    _rt = read_runtime_info(os.path.join(_APP_DIR, "data", "bot_runtime.json")) or {}
+    _running = _rt.get("commit") or _dashboard_start_commit()
+    _who = "봇 실행" if _rt.get("commit") else "실행"
+    _repo = read_github_repo(_APP_DIR)
+    _status = _github_build_status(_running, _repo)
+    _state = _status.get("state")
+    _short = (_running or "")[:7] or "알 수 없음"
+    _latest = (_status.get("latest") or "")[:7]
+    if _state == "ok":
+        _cls, _icon, _extra = "ok", _ICON_OK, ""
+    elif _state in ("outdated", "diverged", "missing"):
+        _cls, _icon = "warn", _ICON_WARN
+        _extra = f" · 최신 {_latest}" if _latest else ""
+    else:
+        _cls, _icon, _extra = "unknown", _ICON_UNKNOWN, ""
+    _title = _html.escape(f"{_status.get('detail', '')}"
+                          + (f" (GitHub main 최신: {_latest})" if _latest else ""), quote=True)
+    _href = (f"https://github.com/{_html.escape(_repo, quote=True)}/commit/{_running}"
+             if _running else f"https://github.com/{_html.escape(_repo, quote=True)}")
+    return (f"<a class='build-badge {_cls}' href='{_href}' target='_blank' title='{_title}'>"
+            f"<span class='build-label'>{_who}</span><code>{_short}</code>"
+            f"<span class='build-extra'>{_extra}</span>{_icon}</a>")
+
+
+try:
+    _badge_html = _build_badge_html()
+except Exception as _badge_err:  # noqa: BLE001 — 배지 오류로 대시보드가 멈추면 안 된다
+    _badge_html = (f"<span class='build-badge unknown' title='{_html.escape(str(_badge_err), quote=True)}'>"
+                   f"<span class='build-label'>실행 커밋</span><code>확인 불가</code>{_ICON_UNKNOWN}</span>")
+
+# ── 상단 바: 브랜드 · 외부 링크 · 실행 커밋 배지 ───────────────────────────────
+st.markdown(
+    f"""
+    <div class="topbar">
+      <a class="topbar-brand" href="/" target="_self">
+        <span class="brand-icon">↗</span><span class="topbar-name">QuantFlow</span>
+        <span class="topbar-caption">AI TRADING SYSTEM</span>
+      </a>
+      <div class="topbar-right">
+        <a class="topbar-link" href="https://leemgs.github.io/stock-quant-trader-kis/" target="_blank">🏠 홈페이지</a>
+        <a class="topbar-link" href="https://apiportal.koreainvestment.com/" target="_blank">🏦 KIS API</a>
+        {_badge_html}
+      </div>
     </div>
-    <a href="/" target="_self" style="text-decoration:none;">
-      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);padding:6px 10px;border-radius:9px;font-weight:700;font-size:12px;margin-bottom:7px;">⌂ &nbsp;대시보드 홈</div>
-    </a>
     """,
     unsafe_allow_html=True
 )
 
-st.sidebar.markdown("<p class='sb-label'>WORKSPACE</p>", unsafe_allow_html=True)
-selected_menu = st.sidebar.radio(
-    "메뉴 선택", MENU_ITEMS, key="nav_view", label_visibility="collapsed"
-)
-# 현재 선택을 쿼리 파라미터에 반영 (다음 자동 새로고침 시 복원용)
-_set_query_param("view", str(MENU_ITEMS.index(selected_menu)))
-st.sidebar.markdown("<hr><p class='sb-label'>LIVE CONTROL</p>", unsafe_allow_html=True)
-
-# 새로고침 간격 슬라이더 (사이드바에 상시 배치). 값은 쿼리 파라미터(refresh)로
-# 영속화하여 자동 새로고침의 전체 리로드 후에도 유지되도록 한다.
-# 범위: 5초 ~ 600초(10분)
+# ── 상단 메뉴(가로 탭) + 새로고침 간격 ─────────────────────────────────────────
+# 좌측 사이드바 대신 페이지 맨 위 가로 메뉴로 섹션을 고른다(본문 폭을 넓게 쓴다).
+# 선택값과 새로고침 간격은 URL 쿼리 파라미터(view, refresh)로 유지된다.
 try:
     _cur_rate = int(_get_query_param("refresh", "30"))
 except (ValueError, TypeError):
     _cur_rate = 30
 _cur_rate = min(600, max(5, _cur_rate))
-refresh_rate = st.sidebar.slider("새로고침 간격(초)", 5, 600, _cur_rate, step=5)
+_refresh_options = sorted({5, 10, 15, 30, 60, 120, 300, 600, _cur_rate})
+
+_nav_col, _refresh_col = st.columns([7, 1.25])
+with _nav_col:
+    selected_menu = st.radio(
+        "메뉴 선택", MENU_ITEMS, key="nav_view", horizontal=True, label_visibility="collapsed"
+    )
+with _refresh_col:
+    refresh_rate = st.selectbox(
+        "새로고침", _refresh_options, index=_refresh_options.index(_cur_rate),
+        format_func=lambda v: f"⟳ {v}초" if v < 60 else f"⟳ {v // 60}분",
+        label_visibility="collapsed", help="자동 새로고침 간격",
+    )
+# 현재 선택을 쿼리 파라미터에 반영 (다음 자동 새로고침 시 복원용)
+_set_query_param("view", str(MENU_ITEMS.index(selected_menu)))
 if refresh_rate != _cur_rate:
     _set_query_param("refresh", str(refresh_rate))
-st.sidebar.caption(f"현재: {refresh_rate}초 ({refresh_rate/60:.1f}분) · 범위 5초~10분")
-
-# 프로젝트 공식 홈페이지 + 한국투자증권 Open API 링크 (심플 웹링크)
-st.sidebar.markdown(
-    """
-    <a href="https://leemgs.github.io/stock-quant-trader-kis/" target="_blank" style="text-decoration:none;">
-        <div class="sb-link sb-link-light" style='background-color:#f8f9fa;border:1px solid #ddd;'>
-            🏠 프로젝트 공식 홈페이지
-        </div>
-    </a>
-    <a href="https://apiportal.koreainvestment.com/" target="_blank" style="text-decoration:none;">
-        <div class="sb-link sb-link-dark" style='background-color:#03256C;border:1px solid #03256C;'>
-            🏦 한국투자증권 Open API
-        </div>
-    </a>
-    """,
-    unsafe_allow_html=True
-)
 
 # ── 공통 계산 (요약 KPI 및 각 섹션 공용) ──────────────────────────────────────
 INITIAL_SEED = investment_budget

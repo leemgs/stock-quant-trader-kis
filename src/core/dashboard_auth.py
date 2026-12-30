@@ -38,3 +38,23 @@ def check_access_code(entered: Optional[str], code_plain: Optional[str],
     if not entered:
         return False
     return hmac.compare_digest(_sha256_hex(entered.strip()), expected)
+
+
+def session_token(code_plain: Optional[str], code_sha256: Optional[str]) -> Optional[str]:
+    """자동 새로고침(페이지 전체 리로드) 뒤에도 접속 코드를 다시 묻지 않도록
+    URL에 남기는 토큰. 접속 코드 해시에서 한 번 더 파생한 값이라 코드 자체는
+    드러나지 않고, 접속 코드를 바꾸면 기존 토큰은 무효가 된다."""
+    expected = expected_digest(code_plain, code_sha256)
+    if expected is None:
+        return None
+    return hashlib.sha256(f"quantflow-dashboard:{expected}".encode("utf-8")).hexdigest()[:32]
+
+
+def check_session_token(token: Optional[str], code_plain: Optional[str],
+                        code_sha256: Optional[str]) -> bool:
+    expected = session_token(code_plain, code_sha256)
+    if expected is None:
+        return True
+    if not token:
+        return False
+    return hmac.compare_digest(str(token), expected)

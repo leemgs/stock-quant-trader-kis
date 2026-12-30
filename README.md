@@ -8,7 +8,7 @@
 >
 > **한국투자증권 KIS API 기반 크로스플랫폼(Ubuntu/Windows/macOS) 자동매매 프레임워크**
 >
-> 🌐 **공식 가이드 웹사이트**: [docs/index.html](docs/index.html) · 📊 **실시간 시장국면**: [docs/regime.html](docs/regime.html)
+> 🌐 **개인 바로가기 페이지**: [docs/index.html](docs/index.html) — 운영 중인 대시보드로 가는 링크 한 장짜리 페이지입니다. (시장 국면 데이터는 `docs/data/market_regime.json`에 계속 자동 갱신됩니다)
 
 ---
 
@@ -273,7 +273,7 @@ streamlit run src/monitor/dashboard.py   # http://localhost:8501
 
 ## 🔒 홈페이지 접근 제한 (Access Gate)
 
-공식 홈페이지([docs/](docs/))는 초대받은 사용자를 위한 정보 공간입니다. 접속 시 코드 게이트가 표시되며, 올바른 접속 코드를 입력해야 열람할 수 있습니다.
+바로가기 페이지([docs/index.html](docs/index.html))는 개인용입니다. 접속 시 코드 게이트가 표시되며, 올바른 접속 코드를 입력해야 열람할 수 있습니다.
 
 - 구현: [`docs/assets/site.js`](docs/assets/site.js)의 `initAuth()` / `unlock()`
 - 설정: [`docs/config/access.json`](docs/config/access.json) 에 접속 코드의 **SHA-256 해시만** 저장 (평문 비밀번호는 저장하지 않음)

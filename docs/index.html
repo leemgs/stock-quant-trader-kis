@@ -1,87 +1,70 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stock Quant Trader - 데이터로 증명하는 완성형 자동매매</title>
-    <meta name="description" content="한국투자증권 KIS API 기반 주식 퀀트 자동매매 프레임워크. 시장 국면 필터, 변동성 돌파 전략, 실시간 대시보드를 소개합니다.">
-    <meta property="og:title" content="Stock Quant Trader - 데이터로 증명하는 완성형 자동매매">
-    <meta property="og:description" content="한국투자증권 KIS API 기반 주식 퀀트 자동매매 프레임워크. 시장 국면 필터, 변동성 돌파 전략, 실시간 대시보드를 소개합니다.">
-    <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Outfit:wght@400;700&display=swap" rel="stylesheet">
-    <script defer src="assets/site.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>QuantFlow · 자동매매 대시보드</title>
+  <script defer src="assets/site.js"></script>
+  <style>
+    :root { --navy:#081426; --blue:#2563eb; --cyan:#06b6d4; --ink:#10213a; --muted:#64748b; }
+    * { box-sizing:border-box; }
+    html, body { height:100%; margin:0; }
+    body {
+      font-family: 'Inter', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+      background: radial-gradient(circle at 80% 0%, #1e3a8a 0, transparent 45%),
+                  radial-gradient(circle at 0% 100%, #075985 0, transparent 40%), var(--navy);
+      color:#e2e8f0; display:flex; align-items:center; justify-content:center; padding:1.5rem;
+    }
+    .card {
+      width:100%; max-width:460px; text-align:center;
+      background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
+      border-radius:24px; padding:2.4rem 1.8rem 1.8rem;
+      box-shadow:0 24px 60px rgba(0,0,0,.35); backdrop-filter:blur(10px);
+    }
+    .logo {
+      width:56px; height:56px; margin:0 auto 1rem; border-radius:16px; display:grid; place-items:center;
+      font-size:1.6rem; font-weight:800; color:#fff;
+      background:linear-gradient(135deg, var(--blue), var(--cyan)); box-shadow:0 10px 28px rgba(6,182,212,.35);
+    }
+    .eyebrow { color:#67e8f9; font-size:.72rem; font-weight:800; letter-spacing:.16em; margin:0 0 .4rem; }
+    h1 { margin:0; font-size:1.6rem; font-weight:800; color:#fff; letter-spacing:-.02em; }
+    .sub { margin:.6rem 0 1.7rem; color:#94a3b8; font-size:.9rem; line-height:1.55; }
+    .open-btn {
+      display:flex; align-items:center; justify-content:center; gap:.55rem; width:100%;
+      padding:1rem 1.2rem; border-radius:14px; text-decoration:none; color:#fff; font-weight:800; font-size:1.05rem;
+      background:linear-gradient(135deg, var(--blue), var(--cyan));
+      box-shadow:0 12px 30px rgba(37,99,235,.4); transition:transform .15s ease, box-shadow .15s ease;
+    }
+    .open-btn:hover { transform:translateY(-2px); box-shadow:0 16px 36px rgba(37,99,235,.5); }
+    .open-btn:active { transform:translateY(0); }
+    .addr { margin:.75rem 0 0; font-size:.78rem; color:#64748b; word-break:break-all; }
+    .addr code { color:#cbd5e1; background:rgba(255,255,255,.06); padding:.15rem .45rem; border-radius:6px; }
+    .links { display:flex; justify-content:center; gap:.5rem; margin-top:1.6rem; flex-wrap:wrap; }
+    .links a {
+      color:#cbd5e1; text-decoration:none; font-size:.78rem; font-weight:700;
+      padding:.4rem .8rem; border-radius:999px; border:1px solid rgba(255,255,255,.14);
+    }
+    .links a:hover { background:rgba(255,255,255,.08); }
+    .live { display:inline-flex; align-items:center; gap:.4rem; font-size:.72rem; color:#a7f3d0; margin-bottom:1.1rem; }
+    .live i { width:7px; height:7px; border-radius:50%; background:#34d399; box-shadow:0 0 0 5px rgba(52,211,153,.15); }
+  </style>
 </head>
 <body>
-    <header id="main-header">
-        <nav class="container">
-            <div class="logo"><a href="index.html" style="text-decoration:none; color:inherit;">Stock Quant <span>Trader</span></a></div>
-            <button class="nav-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="main-nav-list">☰</button>
-            <ul class="nav-links" id="main-nav-list">
-                <li><a href="regime.html">시장국면</a></li>
-                <li><a href="features.html">주요기능</a></li>
-                <li><a href="high_profit.html">핵심가이드</a></li>
-                <li><a href="installation.html">설치방법</a></li>
-                <li><a href="manual.html">사용자매뉴얼</a></li>
-                <li><a href="strategy.html">수익전략</a></li>
-                <li><a href="contact.html">문의하기</a></li>
-                <li><a href="https://github.com/leemgs/stock-quant-trader-kis" class="btn-github" target="_blank" rel="noopener">GitHub</a></li>
-            </ul>
-        </nav>
-    </header>
-
-    <section id="hero" style="background-image: linear-gradient(rgba(10, 10, 15, 0.85), rgba(10, 10, 15, 0.85)), url('img/hero_bg.png');">
-        <div class="container hero-content">
-            <h1 class="fade-in">금융의 미래를<br><span class="gradient-text">자동화하세요</span></h1>
-            <p class="fade-in delay-1"><strong>🎯 목표: "지정된 금액으로 지정된 기간 동안 운영 후, 지정한 금액의 수익을 얻는 것"</strong><br>한국투자증권 KIS API 기반의 독보적인 퀀트 프레임워크. 한·미 양국 시장(Dual-Market) 거래, 공휴일 자동 휴식(Holiday-Aware Safety Pause) 및 KIS Open API 실시간 시세/주문 처리 완벽 검증(Zero-Ghost Trades) 레이어 탑재.</p>
-            <div class="hero-btns fade-in delay-2">
-                <a href="regime.html" class="btn-primary">📊 실시간 시장 국면</a>
-                <a href="installation.html" class="btn-secondary">무료로 시작하기</a>
-            </div>
-        </div>
-    </section>
-
-    <section class="container market-strip-wrap" aria-label="실시간 시장 국면 요약">
-        <div id="market-strip" class="market-strip" hidden></div>
-    </section>
-
-    <section class="container section" id="screenshots" style="text-align: center;">
-        <h2>📸 실전 매매 스크린샷</h2>
-        <p style="color: #666; margin-bottom: 30px;">웹 기반의 직관적인 실시간 대시보드와 서버 콘솔의 견고한 로그 시스템</p>
-        <div style="display: flex; gap: 20px; flex-wrap: wrap; justify-content: center;">
-            <div style="flex: 1; min-width: 300px; max-width: 600px;">
-                <h4 style="margin-bottom: 10px; color: #03256C;">📈 실시간 매매 대시보드 (Web UI)</h4>
-                <img src="img/dashboard_preview.jpg" alt="Dashboard Preview" style="width: 100%; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
-            </div>
-            <div style="flex: 1; min-width: 300px; max-width: 600px;">
-                <h4 style="margin-bottom: 10px; color: #03256C;">💻 퀀트 엔진 자동매매 로그 (Terminal)</h4>
-                <img src="img/terminal_logs.jpg" alt="Terminal Logs" style="width: 100%; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
-            </div>
-        </div>
-    </section>
-
-    <section class="container section">
-        <div class="summary-grid">
-            <div class="summary-item">
-                <h3>1,000%+</h3>
-                <p>도전 가능한 목표 수익률</p>
-            </div>
-            <div class="summary-item">
-                <h3>0.1s</h3>
-                <p>이벤트 기반 초저지연 체결</p>
-            </div>
-            <div class="summary-item">
-                <h3>24/7</h3>
-                <p>글로벌 마켓 실시간 감시</p>
-            </div>
-        </div>
-    </section>
-
-    <footer id="main-footer">
-        <div class="container">
-            <p>&copy; 2026 Stock Quant Trader. 모든 권리 보유.</p>
-            <p class="disclaimer" style="margin-top:1rem; font-size:0.85rem; color:var(--text-muted);">⚠️ <strong>면책 조항:</strong> 본 소프트웨어는 특정 수익을 보장하지 않으며, 투자로 인한 막대한 손실과 법적 책임은 전적으로 사용자 본인에게 있습니다.</p>
-        </div>
-    </footer>
-    <script src="script.js"></script>
+  <main class="card">
+    <div class="logo">↗</div>
+    <p class="eyebrow">QUANTFLOW · KIS AUTO TRADER</p>
+    <h1>자동매매 대시보드</h1>
+    <p class="sub">집 서버에서 운영 중인 실시간 대시보드로 이동합니다.<br>대시보드에서 접속 코드를 한 번 더 확인합니다.</p>
+    <div class="live"><i></i>운영 서버</div>
+    <a class="open-btn" href="http://leemgs.mooo.com:8501" target="_blank" rel="noopener">
+      <span>📊</span><span>대시보드 열기</span><span aria-hidden="true">→</span>
+    </a>
+    <p class="addr"><code>http://leemgs.mooo.com:8501</code></p>
+    <nav class="links">
+      <a href="https://github.com/leemgs/stock-quant-trader-kis" target="_blank" rel="noopener">GitHub 저장소</a>
+      <a href="https://apiportal.koreainvestment.com/" target="_blank" rel="noopener">KIS Open API</a>
+    </nav>
+  </main>
 </body>
 </html>

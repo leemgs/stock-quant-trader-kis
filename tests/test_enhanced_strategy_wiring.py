@@ -19,8 +19,9 @@ class _Db:
     def __init__(self):
         self.logs = []
 
-    def log_trade(self, code, type_, qty, price, profit=0):
-        self.logs.append({"code": code, "type": type_, "qty": qty, "price": price, "profit": profit})
+    def log_trade(self, code, type_, qty, price, profit=0, reason=None):
+        self.logs.append({"code": code, "type": type_, "qty": qty, "price": price, "profit": profit,
+                          "reason": reason})
 
 
 class _DailyBroker(_Broker):

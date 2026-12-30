@@ -288,6 +288,7 @@ MENU_ITEMS = [
     "🔥 종목별 손익",
     "🤖 AI 투자 인사이트",
     "🖥️ 시스템 로그",
+    "📊 주간 분석",
 ]
 
 # 거래 시간 안내 표 (사이드바 대신 '수익 도전 현황' 섹션의 expander에서 사용)
@@ -1331,6 +1332,7 @@ MENU_DESCRIPTIONS = {
     MENU_ITEMS[4]: ("ALLOCATION MAP", "손익 히트맵", "종목별 수익 기여도와 손실 집중 구간을 면적으로 비교합니다."),
     MENU_ITEMS[5]: ("AI COPILOT", "Gemini 투자 인사이트", "최근 매매 데이터를 AI로 복기해 다음 의사결정에 활용합니다."),
     MENU_ITEMS[6]: ("SYSTEM OBSERVABILITY", "시스템 활동 로그", "자동매매 엔진의 상태와 이벤트를 실시간으로 모니터링합니다."),
+    MENU_ITEMS[7]: ("WEEKLY REVIEW", "주간 자동매매 분석", "한 주(월~일) 매매를 승률·손익·종목·시간대·청산 사유로 나눠 로직 개선 근거를 정리합니다. 설정은 자동으로 바꾸지 않습니다."),
 }
 
 # 헤더와 KPI를 반응형 인포그래픽 카드로 구성한다.
@@ -1626,6 +1628,99 @@ elif selected_menu == "🤖 AI 투자 인사이트":
             st.warning(review)
         else:
             st.success(review)
+
+elif selected_menu == "📊 주간 분석":
+    # 봇의 로컬 거래 기록(sqlite)만 읽으므로 빠르다. 분석만 하고 설정은 바꾸지 않는다.
+    from core.weekly_report import (
+        analyze_week, build_report_markdown, load_trades, week_label, week_start_of)
+    _now_naive = now.replace(tzinfo=None)
+    _wk_trades = load_trades(db_path, since=_now_naive - timedelta(days=7 * 12))
+    _this_week = week_start_of(_now_naive)
+    _weeks = [_this_week - timedelta(days=7 * i) for i in range(8)]
+    _wk_labels = [("이번 주 · " if i == 0 else "지난주 · " if i == 1 else "") + week_label(w)
+                  for i, w in enumerate(_weeks)]
+    _wk_idx = st.selectbox("분석할 주", list(range(len(_weeks))), index=1,
+                           format_func=lambda i: _wk_labels[i], key="weekly_pick")
+    _wk = _weeks[_wk_idx]
+    _cur = analyze_week(_wk_trades, _wk)
+    _prev = analyze_week(_wk_trades, _wk - timedelta(days=7))
+
+    def _won(v):
+        return "—" if v is None else f"{v:+,.0f}<small style='font-size:.7rem'> 원</small>"
+
+    _pnl_color = '#e53935' if _cur['pnl'] < 0 else '#2e7d32' if _cur['pnl'] > 0 else '#333'
+    _pnl_delta = _cur['pnl'] - _prev['pnl']
+    _wr = "—" if _cur['win_rate'] is None else f"{_cur['win_rate']:.1f}<small style='font-size:.7rem'>%</small>"
+    _pf = "—" if _cur['profit_factor'] is None else f"{_cur['profit_factor']:.2f}"
+    _hold = "—" if _cur['avg_hold_min'] is None else f"{_cur['avg_hold_min']:.0f}분"
+    _prev_wr = "—" if _prev['win_rate'] is None else f"{_prev['win_rate']:.1f}%"
+    _avg_w = "—" if _cur['avg_win'] is None else f"{_cur['avg_win']:+,.0f}원"
+    _avg_l = "—" if _cur['avg_loss'] is None else f"{_cur['avg_loss']:+,.0f}원"
+    st.markdown(
+        f"""
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">청산</div><div class="kpi-value">{_cur['closed']}<small style="font-size:.7rem;color:#64748b"> 건</small></div><div class="kpi-note">수익 {_cur['wins']} · 손실 {_cur['losses']} · 신규 매수 {_cur['buys']}</div></div>
+  <div class="kpi-card"><div class="kpi-label">승률</div><div class="kpi-value">{_wr}</div><div class="kpi-note">지난주 {_prev_wr}</div></div>
+  <div class="kpi-card"><div class="kpi-label">실현 손익</div><div class="kpi-value" style="color:{_pnl_color};">{_won(_cur['pnl'])}</div><div class="kpi-note">지난주 대비 {_pnl_delta:+,.0f}원</div></div>
+  <div class="kpi-card"><div class="kpi-label">손익비 · 평균 보유</div><div class="kpi-value">{_pf}</div><div class="kpi-note">평균 수익 {_avg_w} · 평균 손실 {_avg_l} · 보유 {_hold}</div></div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("##### 💡 개선 힌트")
+    if _cur['hints']:
+        st.markdown("\n".join(f"- {h}" for h in _cur['hints']))
+    else:
+        st.caption("특이사항이 없습니다.")
+    if _cur['closed'] == 0:
+        st.info("이 주에는 청산된 매매가 없습니다. 거래가 쌓이면 종목·시간대·청산 사유별 분석이 표시됩니다.")
+    else:
+        _tab_cols = st.columns(3)
+        for _col, (_title, _key) in zip(_tab_cols, (("종목별", "by_symbol"), ("진입 시간대별", "by_hour"),
+                                                    ("청산 사유별", "by_exit"))):
+            with _col:
+                st.markdown(f"**{_title}**")
+                _rows = _cur[_key]
+                if not _rows:
+                    st.caption("데이터 없음")
+                    continue
+                _df_g = pd.DataFrame([{
+                    "구분": (f"{get_stock_name(r['key'])}({r['key']})" if _key == "by_symbol" else r['key']),
+                    "건수": r['trades'], "승률": f"{r['win_rate']:.0f}%", "손익(원)": f"{r['pnl']:+,.0f}",
+                } for r in _rows])
+                st.dataframe(_df_g, use_container_width=True, hide_index=True)
+
+    # 최근 8주 추이
+    _trend = [analyze_week(_wk_trades, w) for w in reversed(_weeks)]
+    if any(t['closed'] for t in _trend):
+        _df_t = pd.DataFrame([{"주": t['key'], "실현 손익": t['pnl'], "청산": t['closed'],
+                               "승률": t['win_rate'] if t['win_rate'] is not None else 0} for t in _trend])
+        fig_week = px.bar(_df_t, x="주", y="실현 손익", text="청산", title="최근 8주 실현 손익 (막대 위 숫자: 청산 건수)",
+                          color=_df_t["실현 손익"].apply(lambda v: "수익" if v > 0 else "손실" if v < 0 else "0"),
+                          color_discrete_map={"수익": "#2e7d32", "손실": "#e53935", "0": "#9e9e9e"})
+        fig_week.update_layout(margin=dict(l=10, r=10, t=50, b=10), showlegend=False)
+        st.plotly_chart(fig_week, use_container_width=True)
+        del fig_week
+
+    # 월요일 자동 리포트(봇이 data/reports/에 저장)
+    _rep_dir = os.path.join("data", "reports")
+    _reports = sorted([f for f in os.listdir(_rep_dir) if f.startswith("weekly_") and f.endswith(".md")],
+                      reverse=True) if os.path.isdir(_rep_dir) else []
+    with st.expander(f"📁 월요일 자동 리포트 ({len(_reports)}개)"):
+        st.caption("봇이 매주 월요일 08:00(KST) 이후 지난주 리포트를 data/reports/에 저장하고 Slack으로 요약을 보냅니다.")
+        if _reports:
+            _pick = st.selectbox("리포트", _reports, key="weekly_report_file")
+            try:
+                with open(os.path.join(_rep_dir, _pick), "r", encoding="utf-8") as _rf:
+                    _rtext = _rf.read()
+                st.markdown(_rtext)
+                st.download_button("리포트 내려받기 (.md)", _rtext, file_name=_pick, mime="text/markdown")
+            except Exception as _re:
+                st.caption(f"리포트를 읽지 못했습니다: {_re}")
+        else:
+            st.download_button("이 화면 내용을 리포트로 내려받기 (.md)", build_report_markdown(_cur, _prev),
+                               file_name=f"weekly_{_cur['key']}.md", mime="text/markdown")
 
 elif selected_menu == "🖥️ 시스템 로그":
     col_log_title, col_log_btn = st.columns([4, 1])

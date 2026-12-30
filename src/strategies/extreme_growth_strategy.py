@@ -17,6 +17,7 @@ from core.market_session import get_market_status, off_hours_key, off_hours_reas
 from core.portfolio import parse_kis_balance_response
 from core.runtime_state import (
     Heartbeat, Watchdog, default_state_path, load_risk_state, save_risk_state)
+from core.weekly_report import maybe_generate_weekly_report
 
 class ExtremeGrowthStrategy(BaseStrategy):
     """
@@ -177,6 +178,17 @@ class ExtremeGrowthStrategy(BaseStrategy):
         self._unknown_orders = {}
         # 메인 루프 생존 신호(멈춤 감지용)
         self.heartbeat = Heartbeat()
+        # 주간 분석 리포트: 매주 월요일 08:00 KST 이후 지난주 리포트를 저장·Slack 전송(분석만)
+        self.notifier = None  # main.py가 SlackNotifier를 넣어 준다
+        self._weekly_check_at = 0.0
+
+    def _maybe_weekly_report(self):
+        """10분마다 한 번 확인한다. 실패해도 매매에는 영향이 없다."""
+        now_t = time.time()
+        if now_t - self._weekly_check_at < 600 or not self.db:
+            return
+        self._weekly_check_at = now_t
+        maybe_generate_weekly_report(getattr(self.db, 'db_path', ''), "data/reports", self.notifier)
 
     # ── 재시작 안전장치: 리스크 상태 저장·복원 ───────────────────────────────
     def _save_risk_state(self):
@@ -810,7 +822,8 @@ class ExtremeGrowthStrategy(BaseStrategy):
         if isinstance(res, dict) and res.get('rt_cd') == '0':
             # DB에 매도 기록
             if self.db:
-                self.db.log_trade(code, "SELL", qty, current_price, profit=net_profit)
+                self.db.log_trade(code, "SELL", qty, current_price, profit=net_profit,
+                                  reason=(exit_code or reason or "")[:60])
                 
             # 레버리지 매니저 피드백 반영 (고도화 모드에서는 비용 차감 순손익 기준)
             profit_pct = net_profit / (pos['buy_price'] * qty) if (pos['buy_price'] * qty) else 0.0
@@ -913,6 +926,7 @@ class ExtremeGrowthStrategy(BaseStrategy):
         
         while True:
             self.heartbeat.beat()
+            self._maybe_weekly_report()
             # KST 기준 현재 날짜 및 시간 정보를 확보하여 해외 서버에서도 동일 작동 보장
             kst = timezone(timedelta(hours=9))
             now_kst = datetime.now(kst)

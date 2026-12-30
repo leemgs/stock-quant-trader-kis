@@ -189,6 +189,7 @@ def main():
         goal = float(os.getenv('INVESTMENT_INCOME_GOAL', '100000'))
         print(f"⚡ [Extreme Growth] {budget:,}원으로 {period}개월 운영 후 {goal:,}원의 수익을 목표로 하는 특화 모드로 진입합니다!")
         extreme_strategy = ExtremeGrowthStrategy(broker, universe, config, db=db)
+        extreme_strategy.notifier = notifier  # 주간 분석 리포트 Slack 전송용
         # 시작(재시작 포함) 알림: 봇이 죽었다가 다시 뜬 것을 알 수 있도록 한다.
         notifier.send_message(
             f"KIS 자동매매 봇이 시작되었습니다 ({'모의' if is_virtual else '실전'}). "

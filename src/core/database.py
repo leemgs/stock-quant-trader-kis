@@ -21,14 +21,18 @@ class TradeDatabase:
                     profit REAL
                 )
             """)
+            # 주간 분석용 청산 사유 컬럼 (기존 DB에는 없으므로 추가만 한다)
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(trades)")}
+            if "reason" not in cols:
+                conn.execute("ALTER TABLE trades ADD COLUMN reason TEXT")
             conn.commit()
 
-    def log_trade(self, code, type, qty, price, profit=0):
+    def log_trade(self, code, type, qty, price, profit=0, reason=None):
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
-                INSERT INTO trades (timestamp, code, type, qty, price, profit)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (datetime.now(), code, type, qty, price, profit))
+                INSERT INTO trades (timestamp, code, type, qty, price, profit, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (datetime.now(), code, type, qty, price, profit, reason))
             conn.commit()
 
     def get_all_trades(self, limit: int = 500):

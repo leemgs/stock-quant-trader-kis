@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-31T00:41:31Z",
-  "generated_at_kst": "2026-12-31 09:41:31 KST",
+  "generated_at_utc": "2026-12-31T08:40:31Z",
+  "generated_at_kst": "2026-12-31 17:40:31 KST",
   "ma_window": 200,
   "source": "Yahoo Finance (v8 chart API)",
   "indices": [
@@ -19,9 +19,9 @@
       "flag": "🇰🇷",
       "name": "한국 KOSPI",
       "symbol": "^KS11",
-      "price": 5238.44,
-      "ma": 6479.35,
-      "diff_pct": -19.15,
+      "price": 5177.8,
+      "ma": 6477.58,
+      "diff_pct": -20.07,
       "is_bull": false,
       "ok": true,
       "stale": false
@@ -30,9 +30,9 @@
       "flag": "🇭🇰",
       "name": "홍콩 HSI",
       "symbol": "^HSI",
-      "price": 22496.09,
-      "ma": 24580.18,
-      "diff_pct": -8.48,
+      "price": 22773.48,
+      "ma": 24549.58,
+      "diff_pct": -7.23,
       "is_bull": false,
       "ok": true,
       "stale": false
@@ -41,9 +41,9 @@
       "flag": "🇯🇵",
       "name": "일본 Nikkei225",
       "symbol": "^N225",
-      "price": 60755.81,
-      "ma": 62746.57,
-      "diff_pct": -3.17,
+      "price": 61060.46,
+      "ma": 62773.77,
+      "diff_pct": -2.73,
       "is_bull": false,
       "ok": true,
       "stale": false

@@ -9,15 +9,15 @@
   <style>
     :root { --navy:#081426; --blue:#2563eb; --cyan:#06b6d4; --ink:#10213a; --muted:#64748b; }
     * { box-sizing:border-box; }
-    html, body { height:100%; margin:0; }
+    html, body { min-height:100%; margin:0; }
     body {
       font-family: 'Inter', 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
       background: radial-gradient(circle at 80% 0%, #1e3a8a 0, transparent 45%),
                   radial-gradient(circle at 0% 100%, #075985 0, transparent 40%), var(--navy);
-      color:#e2e8f0; display:flex; align-items:center; justify-content:center; padding:1.5rem;
+      color:#e2e8f0; display:flex; flex-direction:column; justify-content:center; align-items:center; min-height:100vh; padding:1rem;
     }
     .card {
-      width:100%; max-width:460px; text-align:center;
+      width:100%; max-width:560px; text-align:center;
       background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
       border-radius:24px; padding:2.4rem 1.8rem 1.8rem;
       box-shadow:0 24px 60px rgba(0,0,0,.35); backdrop-filter:blur(10px);
@@ -47,7 +47,18 @@
     }
     .links a:hover { background:rgba(255,255,255,.08); }
     .live { display:inline-flex; align-items:center; gap:.4rem; font-size:.72rem; color:#a7f3d0; margin-bottom:1.1rem; }
-    .live i { width:7px; height:7px; border-radius:50%; background:#34d399; box-shadow:0 0 0 5px rgba(52,211,153,.15); }
+    .live i { width:7px; height:7px; border-radius:50%; background:#94a3b8; }
+    .live { color:#cbd5e1; }
+    .access-guide { text-align:left; margin:1.25rem 0 .5rem; }
+    .access-guide h2 { font-size:1rem; color:#f8fafc; margin:0 0 .75rem; }
+    .access-guide ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; padding:0; margin:0; list-style:none; }
+    .access-guide li { border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:.75rem; font-size:.85rem; line-height:1.55; color:#cbd5e1; }
+    .access-guide b { display:block; color:#67e8f9; font-size:.9rem; margin-bottom:.35rem; }
+    .access-guide p { margin:.75rem 0 0; color:#cbd5e1; line-height:1.55; font-size:.85rem; }
+    .access-guide a { color:#67e8f9; text-underline-offset:3px; }
+    a:focus-visible { outline:3px solid #67e8f9; outline-offset:3px; }
+    @media(max-width:430px){ .access-guide ol{grid-template-columns:1fr} .card{padding:1.5rem 1.1rem} }
+    @media(prefers-reduced-motion:reduce){ .open-btn { transition:none; } }
   </style>
 </head>
 <body>
@@ -56,11 +67,20 @@
     <p class="eyebrow">QUANTFLOW · KIS AUTO TRADER</p>
     <h1>자동매매 대시보드</h1>
     <p class="sub">집 서버에서 운영 중인 실시간 대시보드로 이동합니다.<br>대시보드에서 접속 코드를 한 번 더 확인합니다.</p>
-    <div class="live"><i></i>운영 서버</div>
+    <div class="live"><i aria-hidden="true"></i>별도 운영 서버 · 상태 미확인</div>
     <a class="open-btn" href="http://leemgs.mooo.com:8501" target="_blank" rel="noopener">
       <span>📊</span><span>대시보드 열기</span><span aria-hidden="true">→</span>
     </a>
     <p class="addr"><code>http://leemgs.mooo.com:8501</code></p>
+    <section class="access-guide" aria-labelledby="access-title">
+      <h2 id="access-title">접속 안내</h2>
+      <ol aria-label="대시보드 접속 단계">
+        <li><b>01 · 바로가기</b>이 페이지는 외부 대시보드로 연결하는 정적 안내 페이지입니다.</li>
+        <li><b>02 · 별도 인증</b>운영 서버에서 접속 코드를 별도로 확인합니다.</li>
+        <li><b>03 · 상태 확인</b>대시보드에서 표시되는 기록과 갱신 상태를 확인합니다.</li>
+      </ol>
+      <p>출처: <a href="https://github.com/leemgs/stock-quant-trader-kis/blob/main/README.md">프로젝트 README</a>의 대시보드 설명 및 기존 연결 설정. 이 페이지에서는 서버 상태를 검증하거나 주문을 실행하지 않습니다. 링크는 HTTP 주소이므로 민감한 정보를 입력하기 전 접속 보안을 확인하세요.</p>
+    </section>
     <nav class="links">
       <a href="https://github.com/leemgs/stock-quant-trader-kis" target="_blank" rel="noopener">GitHub 저장소</a>
       <a href="https://apiportal.koreainvestment.com/" target="_blank" rel="noopener">KIS Open API</a>

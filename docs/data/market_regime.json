@@ -1,6 +1,6 @@
 {
-  "generated_at_utc": "2026-12-31T22:52:38Z",
-  "generated_at_kst": "2027-01-01 07:52:38 KST",
+  "generated_at_utc": "2027-01-01T04:09:11Z",
+  "generated_at_kst": "2027-01-01 13:09:11 KST",
   "ma_window": 200,
   "source": "Yahoo Finance (v8 chart API)",
   "indices": [
@@ -30,9 +30,9 @@
       "flag": "🇭🇰",
       "name": "홍콩 HSI",
       "symbol": "^HSI",
-      "price": 22723.81,
-      "ma": 24564.3,
-      "diff_pct": -7.49,
+      "price": 22773.48,
+      "ma": 24549.58,
+      "diff_pct": -7.23,
       "is_bull": false,
       "ok": true,
       "stale": false

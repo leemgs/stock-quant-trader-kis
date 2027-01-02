@@ -72,6 +72,33 @@
     a:focus-visible { outline:3px solid #67e8f9; outline-offset:3px; }
     @media(max-width:540px){ .route-map,.read-cards{grid-template-columns:1fr} .route-arrow{transform:rotate(90deg);line-height:1} .card{padding:1.5rem 1.1rem} }
     @media(prefers-reduced-motion:reduce){ .open-btn { transition:none; } }
+    /* 시장 국면 패널: data/market_regime.json (GitHub Actions 갱신) */
+    .regime { text-align:left; margin:1.4rem 0 .4rem; border:1px solid rgba(255,255,255,.16); border-radius:16px; padding:1rem; background:rgba(255,255,255,.035); }
+    .regime h2 { font-size:1rem; color:#f8fafc; margin:0 0 .3rem; }
+    .regime .guide-lead { margin-bottom:.7rem; }
+    .rg-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:0 0 .8rem; }
+    .rg-kpi { border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:.6rem .7rem; min-width:0; }
+    .rg-kpi strong { display:block; font-size:1.35rem; color:#fff; line-height:1.15; font-variant-numeric:tabular-nums; }
+    .rg-kpi span { font-size:.72rem; color:#94a3b8; }
+    .rg-rows { display:grid; gap:.55rem; }
+    .rg-row { display:grid; grid-template-columns:minmax(0,9.5rem) minmax(0,1fr) 4.2rem; gap:.6rem; align-items:center; }
+    .rg-name { font-size:.82rem; font-weight:700; color:#e2e8f0; min-width:0; }
+    .rg-name small { display:block; font-weight:600; font-size:.68rem; color:#94a3b8; margin-top:.1rem; }
+    .rg-chip { display:inline-block; font-size:.66rem; font-weight:800; padding:.05rem .4rem; border-radius:999px; margin-top:.2rem; }
+    .rg-chip.bull { background:rgba(74,222,128,.16); color:#86efac; }
+    .rg-chip.bear { background:rgba(248,113,113,.16); color:#fca5a5; }
+    .rg-chip.na { background:rgba(148,163,184,.18); color:#cbd5e1; }
+    .rg-track { position:relative; height:18px; border-radius:6px; background:rgba(255,255,255,.07); overflow:hidden; }
+    .rg-track::after { content:""; position:absolute; left:50%; top:0; bottom:0; width:2px; background:#f8fafc; opacity:.75; }
+    .rg-fill { position:absolute; top:3px; bottom:3px; border-radius:4px; }
+    .rg-fill.pos { left:50%; background:linear-gradient(90deg,#22c55e,#4ade80); }
+    .rg-fill.neg { right:50%; background:linear-gradient(270deg,#ef4444,#f87171); }
+    .rg-val { font-size:.82rem; font-weight:800; text-align:right; font-variant-numeric:tabular-nums; }
+    .rg-val.pos { color:#86efac; } .rg-val.neg { color:#fca5a5; }
+    .rg-axis { display:grid; grid-template-columns:minmax(0,9.5rem) minmax(0,1fr) 4.2rem; gap:.6rem; font-size:.66rem; color:#94a3b8; margin-top:.2rem; }
+    .rg-axis div { display:flex; justify-content:space-between; }
+    .regime .evidence { margin-top:.8rem; }
+    @media(max-width:540px){ .rg-row,.rg-axis{grid-template-columns:minmax(0,6.6rem) minmax(0,1fr) 3.6rem} .rg-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} .rg-kpi strong{font-size:1.1rem} }
   </style>
 </head>
 <body>
@@ -111,10 +138,61 @@
       </ul>
       <p class="evidence">근거: <a href="https://github.com/leemgs/stock-quant-trader-kis/blob/main/README.md">프로젝트 README</a>의 Web UI 설명과 기존 연결 설정. 위 항목은 문서에 정의된 표시 정보이지 현재 데이터·투자 판단·운영 상태가 아닙니다.</p>
     </section>
+    <section class="regime" id="regime" aria-labelledby="regime-title">
+      <h2 id="regime-title">시장 국면 한눈에 보기 · 지수 200일선 기준</h2>
+      <p class="guide-lead">저장소의 GitHub Actions가 갱신하는 지수 스냅샷입니다. 막대는 각 지수의 현재가가 200일 이동평균선보다 몇 % 위(오른쪽)·아래(왼쪽)인지 나타냅니다.</p>
+      <div class="rg-kpis" id="rg-kpis" aria-live="polite"></div>
+      <div class="rg-rows" id="rg-rows" role="img" aria-label="지수별 200일선 대비 등락률 막대"><p class="guide-lead">국면 데이터를 불러오는 중입니다…</p></div>
+      <div class="rg-axis" id="rg-axis" aria-hidden="true"></div>
+      <p class="evidence" id="rg-source">근거: <a href="data/market_regime.json">data/market_regime.json</a></p>
+      <noscript><p class="evidence">JavaScript가 꺼져 있으면 <a href="data/market_regime.json">원본 JSON</a>에서 값을 확인하세요.</p></noscript>
+    </section>
     <nav class="links">
       <a href="https://github.com/leemgs/stock-quant-trader-kis" target="_blank" rel="noopener">GitHub 저장소</a>
       <a href="https://apiportal.koreainvestment.com/" target="_blank" rel="noopener">KIS Open API</a>
     </nav>
   </main>
+  <script>
+  // 시장 국면 패널 — docs/data/market_regime.json 의 indices[] (name, symbol, price, ma, diff_pct, is_bull, ok, stale)만 표시한다.
+  (function () {
+    "use strict";
+    function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+    function num(v, d) { return typeof v === "number" && isFinite(v) ? v.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—"; }
+    var rowsEl = document.getElementById("rg-rows"), kpiEl = document.getElementById("rg-kpis");
+    var axisEl = document.getElementById("rg-axis"), srcEl = document.getElementById("rg-source");
+    if (!rowsEl) return;
+    fetch("data/market_regime.json", { cache: "no-cache" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        var list = (data && data.indices) || [];
+        var ok = list.filter(function (x) { return x.ok && typeof x.diff_pct === "number"; });
+        var span = Math.max(5, Math.ceil(Math.max.apply(null, ok.map(function (x) { return Math.abs(x.diff_pct); }).concat([0])) / 5) * 5);
+        var above = ok.filter(function (x) { return x.is_bull === true; }).length;
+        var stale = list.filter(function (x) { return x.stale; }).length;
+        kpiEl.innerHTML =
+          '<div class="rg-kpi"><strong>' + above + ' / ' + list.length + '</strong><span>200일선 위 지수</span></div>' +
+          '<div class="rg-kpi"><strong>' + (ok.length - above) + '</strong><span>200일선 아래 지수</span></div>' +
+          '<div class="rg-kpi"><strong>' + esc(data.ma_window || "—") + '일</strong><span>이동평균 기간' + (stale ? ' · 지난 값 ' + stale : '') + '</span></div>';
+        rowsEl.setAttribute("aria-label", "지수별 200일선 대비: " + list.map(function (x) { return x.name + " " + (x.ok ? num(x.diff_pct, 2) + "%" : "조회 실패"); }).join(", "));
+        rowsEl.innerHTML = list.map(function (x) {
+          var has = x.ok && typeof x.diff_pct === "number";
+          var pos = has && x.diff_pct >= 0;
+          var w = has ? Math.min(50, Math.abs(x.diff_pct) / span * 50) : 0;
+          var chip = !has ? '<span class="rg-chip na">조회 실패</span>'
+            : x.is_bull ? '<span class="rg-chip bull">200일선 위 · 상승장</span>' : '<span class="rg-chip bear">200일선 아래 · 하락장</span>';
+          return '<div class="rg-row" title="' + esc(x.name) + ' 현재 ' + num(x.price, 2) + ' · 200일선 ' + num(x.ma, 2) + (x.stale ? ' (지난 값)' : '') + '">' +
+            '<div class="rg-name">' + esc(x.flag || "") + ' ' + esc(x.name) + '<small>' + num(x.price, 2) + ' / MA ' + num(x.ma, 2) + '</small>' + chip + '</div>' +
+            '<div class="rg-track">' + (has ? '<span class="rg-fill ' + (pos ? 'pos' : 'neg') + '" style="width:' + w.toFixed(2) + '%"></span>' : '') + '</div>' +
+            '<div class="rg-val ' + (has ? (pos ? 'pos' : 'neg') : '') + '">' + (has ? (pos ? '+' : '') + num(x.diff_pct, 2) + '%' : '—') + '</div></div>';
+        }).join("");
+        axisEl.innerHTML = '<span></span><div><span>−' + span + '%</span><span>0 (200일선)</span><span>+' + span + '%</span></div><span></span>';
+        srcEl.innerHTML = '근거: <a href="data/market_regime.json">data/market_regime.json</a> · 기준 ' + esc(data.generated_at_kst || data.generated_at_utc || "시각 미상") +
+          ' · 출처 ' + esc(data.source || "미상") + '. 장기 추세를 보는 참고 지표이며, 매매 신호·투자 판단·운영 서버 상태를 뜻하지 않습니다.';
+      })
+      .catch(function () {
+        rowsEl.innerHTML = '<p class="guide-lead">국면 데이터를 불러오지 못했습니다. <a href="data/market_regime.json">원본 JSON</a>을 확인하세요.</p>';
+      });
+  })();
+  </script>
 </body>
 </html>

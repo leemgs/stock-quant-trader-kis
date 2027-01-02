@@ -17,7 +17,7 @@
       color:#e2e8f0; display:flex; flex-direction:column; justify-content:center; align-items:center; min-height:100vh; padding:1rem;
     }
     .card {
-      width:100%; max-width:560px; text-align:center;
+      width:100%; max-width:720px; text-align:center;
       background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
       border-radius:24px; padding:2.4rem 1.8rem 1.8rem;
       box-shadow:0 24px 60px rgba(0,0,0,.35); backdrop-filter:blur(10px);
@@ -38,7 +38,7 @@
     }
     .open-btn:hover { transform:translateY(-2px); box-shadow:0 16px 36px rgba(37,99,235,.5); }
     .open-btn:active { transform:translateY(0); }
-    .addr { margin:.75rem 0 0; font-size:.78rem; color:#64748b; word-break:break-all; }
+    .addr { margin:.75rem 0 0; font-size:.78rem; color:#94a3b8; word-break:break-all; }
     .addr code { color:#cbd5e1; background:rgba(255,255,255,.06); padding:.15rem .45rem; border-radius:6px; }
     .links { display:flex; justify-content:center; gap:.5rem; margin-top:1.6rem; flex-wrap:wrap; }
     .links a {
@@ -49,15 +49,28 @@
     .live { display:inline-flex; align-items:center; gap:.4rem; font-size:.72rem; color:#a7f3d0; margin-bottom:1.1rem; }
     .live i { width:7px; height:7px; border-radius:50%; background:#94a3b8; }
     .live { color:#cbd5e1; }
-    .access-guide { text-align:left; margin:1.25rem 0 .5rem; }
-    .access-guide h2 { font-size:1rem; color:#f8fafc; margin:0 0 .75rem; }
-    .access-guide ol { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; padding:0; margin:0; list-style:none; }
-    .access-guide li { border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:.75rem; font-size:.85rem; line-height:1.55; color:#cbd5e1; }
-    .access-guide b { display:block; color:#67e8f9; font-size:.9rem; margin-bottom:.35rem; }
-    .access-guide p { margin:.75rem 0 0; color:#cbd5e1; line-height:1.55; font-size:.85rem; }
+    .access-guide { text-align:left; margin:1.6rem 0 .5rem; }
+    .access-guide h2 { font-size:1rem; color:#f8fafc; margin:0 0 .65rem; }
+    .guide-lead { margin:0 0 .8rem;color:#cbd5e1;font-size:.85rem;line-height:1.6; }
+    .route-map { display:grid; grid-template-columns:minmax(0,1fr) 2.25rem minmax(0,1.25fr); align-items:stretch; gap:.65rem; }
+    .route-step { min-width:0; border:1px solid rgba(255,255,255,.19); border-radius:14px; padding:.9rem; color:#cbd5e1; background:rgba(255,255,255,.04); }
+    .route-step.remote { border-color:rgba(103,232,249,.45); background:rgba(103,232,249,.06); }
+    .route-step .stage { display:block;color:#94a3b8;font-size:.7rem;letter-spacing:.08em;font-weight:700;margin:0 0 .35rem; }
+    .route-step.remote .stage { color:#67e8f9; }
+    .route-step h3 { margin:0 0 .45rem;font-size:1rem;color:#f8fafc; }
+    .route-step p { margin:0;font-size:.82rem;line-height:1.6; }
+    .route-arrow { display:grid;place-items:center;color:#67e8f9;font-size:1.75rem;font-weight:800; }
+    .route-chain { display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin-top:.65rem;font-size:.75rem;line-height:1.6; }
+    .route-chain span:not([aria-hidden]) { padding:.25rem .45rem;background:rgba(255,255,255,.08);border-radius:6px; }
+    .route-chain span[aria-hidden] { color:#67e8f9; }
+    .boundary-note { border-left:3px solid #fbbf24;border-radius:5px;padding:.6rem .75rem;margin:.75rem 0 1.3rem;background:rgba(251,191,36,.06);font-size:.82rem;line-height:1.65;color:#f2e5be; }
+    .read-cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;margin:0 0 .6rem;padding:0;list-style:none; }
+    .read-cards li { border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:.75rem;font-size:.82rem;line-height:1.55;color:#cbd5e1;min-width:0; }
+    .read-cards b { display:block;color:#67e8f9;font-size:.9rem;margin-bottom:.35rem; }
+    .evidence { font-size:.8rem;color:#cbd5e1;line-height:1.6;margin:.75rem 0 0; }
     .access-guide a { color:#67e8f9; text-underline-offset:3px; }
     a:focus-visible { outline:3px solid #67e8f9; outline-offset:3px; }
-    @media(max-width:430px){ .access-guide ol{grid-template-columns:1fr} .card{padding:1.5rem 1.1rem} }
+    @media(max-width:540px){ .route-map,.read-cards{grid-template-columns:1fr} .route-arrow{transform:rotate(90deg);line-height:1} .card{padding:1.5rem 1.1rem} }
     @media(prefers-reduced-motion:reduce){ .open-btn { transition:none; } }
   </style>
 </head>
@@ -73,13 +86,30 @@
     </a>
     <p class="addr"><code>http://leemgs.mooo.com:8501</code></p>
     <section class="access-guide" aria-labelledby="access-title">
-      <h2 id="access-title">접속 안내</h2>
-      <ol aria-label="대시보드 접속 단계">
-        <li><b>01 · 바로가기</b>이 페이지는 외부 대시보드로 연결하는 정적 안내 페이지입니다.</li>
-        <li><b>02 · 별도 인증</b>운영 서버에서 접속 코드를 별도로 확인합니다.</li>
-        <li><b>03 · 상태 확인</b>대시보드에서 표시되는 기록과 갱신 상태를 확인합니다.</li>
-      </ol>
-      <p>출처: <a href="https://github.com/leemgs/stock-quant-trader-kis/blob/main/README.md">프로젝트 README</a>의 대시보드 설명 및 기존 연결 설정. 이 페이지에서는 서버 상태를 검증하거나 주문을 실행하지 않습니다. 링크는 HTTP 주소이므로 민감한 정보를 입력하기 전 접속 보안을 확인하세요.</p>
+      <h2 id="access-title">접속 경로와 확인 범위</h2>
+      <p class="guide-lead">두 화면은 다른 역할을 맡습니다. 이 안내 페이지는 운영 서버 상태나 계좌 정보를 조회하지 않습니다.</p>
+      <div class="route-map" aria-label="정적 안내에서 별도 운영 서버로 이동하는 접속 경로">
+        <article class="route-step">
+          <span class="stage">01 · GITHUB PAGES</span>
+          <h3>현재 화면</h3>
+          <p>정적 안내 및 바로가기. 이 페이지의 접속 코드와 운영 서버 인증은 별개입니다.</p>
+        </article>
+        <div class="route-arrow" aria-hidden="true">→</div>
+        <article class="route-step remote">
+          <span class="stage">02 · 별도 운영 서버</span>
+          <h3>Streamlit 대시보드</h3>
+          <p>이곳에서 별도 인증 후 표시되는 시각과 기록을 확인합니다.</p>
+          <div class="route-chain"><span>별도 인증</span><span aria-hidden="true">→</span><span>표시 기록 확인</span></div>
+        </article>
+      </div>
+      <p class="boundary-note"><strong>서버 상태 미확인.</strong> 연결 주소는 HTTP입니다. 인증·계좌 관련 정보 입력 전 접속 보안을 확인하세요. 이 페이지에서 주문을 실행하거나 운영 상태를 보장하지 않습니다.</p>
+      <h2>별도 대시보드에서 보는 정보</h2>
+      <ul class="read-cards" aria-label="프로젝트 문서에 설명된 대시보드 정보">
+        <li><b>시장 상태</b>한국·미국 시장 시간 및 휴장일과 기준 시각.</li>
+        <li><b>자산·손익</b>목표 수익금 기준 진행률 및 보유 포지션 평가.</li>
+        <li><b>근거·갱신</b>로그와 시장 국면의 기준 시각, 캐시 갱신 기준.</li>
+      </ul>
+      <p class="evidence">근거: <a href="https://github.com/leemgs/stock-quant-trader-kis/blob/main/README.md">프로젝트 README</a>의 Web UI 설명과 기존 연결 설정. 위 항목은 문서에 정의된 표시 정보이지 현재 데이터·투자 판단·운영 상태가 아닙니다.</p>
     </section>
     <nav class="links">
       <a href="https://github.com/leemgs/stock-quant-trader-kis" target="_blank" rel="noopener">GitHub 저장소</a>
